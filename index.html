@@ -6,7 +6,7 @@
 <title>ფოლადის დუელი</title>
 <meta name="description" content="Two-to-four-player online top-down tank duel in a retro 8-bit style, with health bars and pickups for health, armor, rapid fire and heavy shells that appear on the map. One player creates a room and gets a short code, the friend enters the code, and both drive tanks around a brick, steel, water and bush arena shooting each other until one reaches five hits. Works with a touch joystick and fire button on phones and with the keyboard on desktop.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<script src="mqtt.min.js?v=12"></script>
+<script src="mqtt.min.js?v=13"></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#12160e;--panel:#1c2315;--line:#38432a;--ink:#efe6c8;--dim:#a9a58c;--me:#f2b632;--op:#3fc1c9;--hot:#e0502e}
@@ -83,7 +83,7 @@ input{font:400 22px "Press Start 2P",monospace;text-transform:uppercase;letter-s
  </main>
  <div id="pad"><div id="stick"><div id="knob"></div></div></div>
  <div id="fireBox"><button id="fire" aria-label="სროლა">ცეცხლი</button></div>
- <p id="keys"><span style="opacity:.6">v12 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითოს 3 სიცოცხლე აქვს · ბოლო გადარჩენილი იგებს</p>
+ <p id="keys"><span style="opacity:.6">v13 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითოს 3 სიცოცხლე აქვს · ბოლო გადარჩენილი იგებს</p>
 </div>
 <script>
 {
@@ -456,12 +456,13 @@ function interp(now){
 /* ---------- overlay ---------- */
 const ov=$('ov');let curPanel='';
 const T={
-  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>2-4 ტანკი, 4 რუკა, ყველა ყველას წინააღმდეგ. თითოს 3 სიცოცხლე აქვს. ვინც ბოლომდე გადარჩება, ის იგებს.</p><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin-bottom:10px"><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 12</p></div>`,
+  invite:`<div class="card"><h1>ფოლადის დუელი</h1><p>მეგობარმა ტანკების ბრძოლაში დაგპატიჟა. ოთახის კოდი:</p><div class="code" id="cd"></div><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin:6px 0 10px"><div class="stack"><button class="wide alt" data-a="joininv">შესვლა</button><button class="wide ghost" data-a="menu">მთავარი მენიუ</button></div></div>`,
+  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>2-4 ტანკი, 4 რუკა, ყველა ყველას წინააღმდეგ. თითოს 3 სიცოცხლე აქვს. ვინც ბოლომდე გადარჩება, ის იგებს.</p><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin-bottom:10px"><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 13</p></div>`,
   find:`<div class="card"><h2>შეიყვანე ოთახის კოდი</h2><p>კოდს მასპინძელი ნახავს თავის ეკრანზე, როცა „ახალ თამაშს“ დააჭერს.</p><form id="ff" class="stack"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="ოთახის კოდი"><p id="ferr" class="err" hidden>კოდი 4 სიმბოლოსგან შედგება.</p><button class="wide alt">შესვლა</button><button type="button" class="wide ghost" data-a="menu">უკან</button></form></div>`,
   conn:`<div class="card"><h2>ვუკავშირდები…</h2><p>სერვერთან კავშირს რამდენიმე წამი სჭირდება (მაქსიმუმ 10).</p><p id="bst" style="font-size:12px"></p><button class="ghost" data-a="menu">გაუქმება</button></div>`,
   offline:`<div class="card"><h2>კავშირის ბიბლიოთეკა ვერ ჩაიტვირთა</h2><p>შეამოწმე ინტერნეტი და განაახლე გვერდი.</p><button data-a="menu">მენიუ</button></div>`,
   fail:`<div class="card"><h2>სერვერთან დაკავშირება ვერ მოხერხდა</h2><p>შეამოწმე ინტერნეტი და სცადე თავიდან. მანამდე შეგიძლია მარტო ივარჯიშო.</p><p id="bst" style="font-size:12px"></p><div class="row"><button data-a="solo">ვარჯიში</button><button class="ghost" data-a="menu">მენიუ</button></div></div>`,
-  wait:`<div class="card"><p style="margin:0">ოთახის კოდი</p><div class="code" id="cd"></div><p>გაუგზავნე მეგობრებს (4 მოთამაშემდე). სანამ შემოვლენ, შეგიძლიათ ივარჯიშოთ.</p><p id="pls" class="pls"></p><p style="margin:4px 0 6px">რუკა:</p><div class="maps" id="mps"></div><div class="row" style="margin-top:10px"><button id="stb" data-a="start">დაწყება</button><button class="ghost" data-a="copy" id="cpb">კოპირება</button><button class="ghost" data-a="hide">დამალვა</button><button class="ghost" data-a="menu">გასვლა</button></div></div>`,
+  wait:`<div class="card"><p style="margin:0">ოთახის კოდი</p><div class="code" id="cd"></div><p>გაუგზავნე ბმული მეგობრებს (4 მოთამაშემდე). ბმულს რომ გახსნიან, კოდი უკვე ჩაწერილი დახვდებათ.</p><div class="row" style="margin-bottom:8px"><button data-a="copy" id="cpb">ბმულის კოპირება</button><button class="alt" data-a="share" id="shb" hidden>გაზიარება</button></div><p id="lnk" style="font-size:12px;word-break:break-all;margin:0 0 8px" hidden></p><p id="pls" class="pls"></p><p style="margin:4px 0 6px">რუკა:</p><div class="maps" id="mps"></div><div class="row" style="margin-top:10px"><button id="stb" data-a="start">დაწყება</button><button class="ghost" data-a="hide">დამალვა</button><button class="ghost" data-a="menu">გასვლა</button></div></div>`,
   lobby:`<div class="card"><p style="margin:0">ოთახი <b id="cd"></b>. ველოდებით, რომ მასპინძელმა დაიწყოს.</p><p id="pls" class="pls"></p><p id="mpn" style="margin:0 0 8px"></p><button class="ghost" data-a="menu">გასვლა</button></div>`,
   spect:`<div class="card"><p style="margin:0">თამაში უკვე მიმდინარეობს. შემდეგ რაუნდში ჩაერთვები.</p><div class="row" style="margin-top:8px"><button class="ghost" data-a="menu">გასვლა</button></div></div>`,
   outb:`<div class="card"><p style="margin:0">შენ დამარცხდი. უყურე, ვინ გაიმარჯვებს.</p></div>`,
@@ -480,13 +481,15 @@ function panel(n){
   const mp=$('mps');if(mp)mp.innerHTML=MAPS.map((m,i)=>`<button class="ghost" data-a="map" data-m="${i}"><b>${m.n}</b><small>${m.d}</small></button>`).join('');
   if(n==='find'){const i=$('codeIn');i.focus();i.addEventListener('input',()=>{i.value=i.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4)});
     $('ff').addEventListener('submit',e=>{e.preventDefault();const c=i.value.toUpperCase();if(!/^[A-Z0-9]{4}$/.test(c)){$('ferr').hidden=false;return}join(c)})}
-  if(n==='menu'){const m=$('nm');if(m){m.value=savedName();m.addEventListener('input',()=>saveName(m.value))}}
+  if(n==='invite'){const cd2=$('cd');if(cd2)cd2.textContent=INVITE}
+  const sh=$('shb');if(sh)sh.hidden=!navigator.share;
+  if(n==='menu'||n==='invite'){const m=$('nm');if(m){m.value=savedName();m.addEventListener('input',()=>saveName(m.value))}}
 }
 const setTxt=(id,t)=>{const e=$(id);if(e&&e.textContent!==t)e.textContent=t};
 ov.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;unlockAudio();
   const a=b.dataset.a;
-  if(['new','find','solo'].includes(a)){const m=$('nm');if(m)saveName(m.value);myName=savedName()||('მოთამაშე '+(1+Math.random()*98|0));saveName(myName)}
+  if(['new','find','solo','joininv'].includes(a)){const m=$('nm');if(m)saveName(m.value);myName=savedName()||('მოთამაშე '+(1+Math.random()*98|0));saveName(myName)}
   if(a==='new')host();
   else if(a==='find')panel('find');
   else if(a==='solo'){leave();startHost()}
@@ -494,15 +497,19 @@ ov.addEventListener('click',e=>{
   else if(a==='start'){if(role==='host'&&S&&S.ph==='lobby'&&P.length>=2)newGame(S.r)}
   else if(a==='hide'){waitMin=true}else if(a==='show'){waitMin=false}
   else if(a==='menu'){leave();panel('menu')}
-  else if(a==='copy'){const t=code;try{navigator.clipboard.writeText(t).then(()=>{b.textContent='დაკოპირდა ✓'},()=>{b.textContent=t})}catch(_){b.textContent=t}}
+  else if(a==='joininv'){join(INVITE)}
+  else if(a==='copy'){const t=inviteLink(),l=$('lnk');const show=()=>{if(l){l.textContent=t;l.hidden=false}};try{navigator.clipboard.writeText(t).then(()=>{b.textContent='დაკოპირდა ✓';show()},show)}catch(_){show()}}
+  else if(a==='share'){try{navigator.share({title:'ფოლადის დუელი',text:'შემოდი ტანკებში! კოდი: '+code,url:inviteLink()}).catch(()=>{})}catch(_){}}
   else if(a==='again'){if(role==='host'&&S&&S.ph==='over')toLobby()}
 });
 function savedName(){try{return cleanName(localStorage.getItem('fd-name')||'')}catch(e){return ''}}
 function saveName(n){try{localStorage.setItem('fd-name',cleanName(n))}catch(e){}}
-panel('menu');
+const inviteLink=()=>location.origin+location.pathname+'?room='+code;
+let INVITE='';try{const q=new URLSearchParams(location.search).get('room')||'';if(/^[A-Za-z0-9]{4}$/.test(q))INVITE=q.toUpperCase()}catch(e){}
+panel(INVITE?'invite':'menu');
 
 function ui(v){
-  if(!role){if(['wait','waitmin','lobby','search','over','gone','spect','outb','solo'].includes(curPanel))panel('menu');return}
+  if(!role){if(curPanel==='invite')return;if(['wait','waitmin','lobby','search','over','gone','spect','outb','solo'].includes(curPanel))panel('menu');return}
   if(role==='guest'&&gone==='ver'){panel('gone');setTxt('gt','ვერსიები არ ემთხვევა');setTxt('gm','შენ და მასპინძელს თამაშის სხვადასხვა ვერსია გაქვთ. ორივემ დახურეთ და თავიდან გახსენით გვერდი (მენიუს ბოლოში ერთი და იგივე ვერსია უნდა ეწეროს).');return}
   if(role==='guest'&&gone==='host'){panel('gone');setTxt('gt','მასპინძელი გავიდა');setTxt('gm','თამაში დასრულდა. დაბრუნდი მენიუში და დაიწყე ახალი.');return}
   if(!v){panel('search');setTxt('sm',notFound?'ოთახი ვერ მოიძებნა ან კავშირი ვერ დამყარდა. შეამოწმე კოდი და სცადე თავიდან.':'ვუკავშირდები მასპინძელს…');return}
