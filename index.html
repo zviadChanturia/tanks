@@ -6,7 +6,7 @@
 <title>ფოლადის დუელი</title>
 <meta name="description" content="Two-to-four-player online top-down tank duel in a retro 8-bit style, with health bars and pickups for health, armor, rapid fire and heavy shells that appear on the map. One player creates a room and gets a short code, the friend enters the code, and both drive tanks around a brick, steel, water and bush arena shooting each other until one reaches five hits. Works with a touch joystick and fire button on phones and with the keyboard on desktop.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<script src="mqtt.min.js?v=14"></script>
+<script src="mqtt.min.js?v=15"></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#12160e;--panel:#1c2315;--line:#38432a;--ink:#efe6c8;--dim:#a9a58c;--me:#f2b632;--op:#3fc1c9;--hot:#e0502e}
@@ -31,6 +31,7 @@ input.nm{font:700 17px "Noto Sans Georgian",sans-serif;text-transform:none;lette
 #arena{grid-area:arena;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #frame{position:relative;border:3px solid #4b5736;border-radius:4px;box-shadow:0 0 0 3px #0a0c07,0 12px 40px #000a;background:#20261a;line-height:0}
 canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+#tags{position:absolute;left:3px;top:3px;pointer-events:none}#tags span{position:absolute;transform:translate(-50%,-100%);font:700 11px/1.1 "Noto Sans Georgian",sans-serif;color:#fff;white-space:nowrap;padding:1px 4px;border-radius:3px;background:#0a0c07b0;text-shadow:0 1px 0 #000}
 #big{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;font:900 clamp(36px,9vw,72px) "Noto Sans Georgian",sans-serif;color:#fff;text-shadow:0 4px 0 #0008,0 0 24px #f2b63288}
 #ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:12px}
 #ov:empty{display:none}
@@ -78,12 +79,12 @@ input{font:400 22px "Press Start 2P",monospace;text-transform:uppercase;letter-s
   <div id="pl"></div>
  </header>
  <main id="arena">
-  <div id="frame"><canvas id="cv" width="240" height="208"></canvas><div id="big"></div></div>
+  <div id="frame"><canvas id="cv" width="240" height="208"></canvas><div id="tags"></div><div id="big"></div></div>
   <div id="ov"></div>
  </main>
  <div id="pad"><div id="stick"><div id="knob"></div></div></div>
  <div id="fireBox"><button id="fire" aria-label="სროლა">ცეცხლი</button></div>
- <p id="keys"><span style="opacity:.6">v14 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითოს 3 სიცოცხლე აქვს · ბოლო გადარჩენილი იგებს</p>
+ <p id="keys"><span style="opacity:.6">v15 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითოს 3 სიცოცხლე აქვს · ბოლო გადარჩენილი იგებს</p>
 </div>
 <script>
 {
@@ -479,7 +480,7 @@ function interp(now){
 const ov=$('ov');let curPanel='';
 const T={
   invite:`<div class="card"><h1>ფოლადის დუელი</h1><p>მეგობარმა ტანკების ბრძოლაში დაგპატიჟა. ოთახის კოდი:</p><div class="code" id="cd"></div><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin:6px 0 10px"><div class="stack"><button class="wide alt" data-a="joininv">შესვლა</button><button class="wide ghost" data-a="menu">მთავარი მენიუ</button></div></div>`,
-  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>2-4 ტანკი, 5 რუკა, ყველა ყველას წინააღმდეგ. თითოს 3 სიცოცხლე აქვს. ვინც ბოლომდე გადარჩება, ის იგებს.</p><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin-bottom:10px"><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 14</p></div>`,
+  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>2-4 ტანკი, 5 რუკა, ყველა ყველას წინააღმდეგ. თითოს 3 სიცოცხლე აქვს. ვინც ბოლომდე გადარჩება, ის იგებს.</p><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin-bottom:10px"><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 15</p></div>`,
   find:`<div class="card"><h2>შეიყვანე ოთახის კოდი</h2><p>კოდს მასპინძელი ნახავს თავის ეკრანზე, როცა „ახალ თამაშს“ დააჭერს.</p><form id="ff" class="stack"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="ოთახის კოდი"><p id="ferr" class="err" hidden>კოდი 4 სიმბოლოსგან შედგება.</p><button class="wide alt">შესვლა</button><button type="button" class="wide ghost" data-a="menu">უკან</button></form></div>`,
   conn:`<div class="card"><h2>ვუკავშირდები…</h2><p>სერვერთან კავშირს რამდენიმე წამი სჭირდება (მაქსიმუმ 10).</p><p id="bst" style="font-size:12px"></p><button class="ghost" data-a="menu">გაუქმება</button></div>`,
   offline:`<div class="card"><h2>კავშირის ბიბლიოთეკა ვერ ჩაიტვირთა</h2><p>შეამოწმე ინტერნეტი და განაახლე გვერდი.</p><button data-a="menu">მენიუ</button></div>`,
@@ -599,6 +600,14 @@ function camera(v,FL){
   if(!CAM.init||Math.abs(gx-CAM.x)>VW){CAM.x=gx;CAM.y=gy;CAM.init=true}else{CAM.x+=(gx-CAM.x)*.15;CAM.y+=(gy-CAM.y)*.15}
   CAM.x=Math.round(CAM.x);CAM.y=Math.round(CAM.y);
 }
+const LBL=[],tagEl=$('tags'),tagSp=[];
+function drawTags(){
+  const cw=cv.clientWidth,k=typeof cw==='number'&&cw>0?cw/VW:1;
+  while(tagSp.length<LBL.length){const e=document.createElement('span');tagEl.appendChild(e);tagSp.push(e)}
+  tagSp.forEach((e,j)=>{const l=LBL[j];if(!l){e.style.display='none';return}
+    e.style.display='';if(e.textContent!==l.n)e.textContent=l.n;e.style.left=(l.x*k)+'px';e.style.top=(l.y*k)+'px';e.style.transform=l.below?'translate(-50%,0)':'translate(-50%,-100%)';
+    e.style.color=COL[l.i%4][2];e.style.outline=l.me?'1px solid '+COL[l.i%4][0]:'none'});
+}
 function drawWorld(v,now){
   ctx.setTransform(1,0,0,1,0,0);
   ctx.fillStyle='#20261a';ctx.fillRect(0,0,VW,VH);
@@ -620,8 +629,10 @@ function drawWorld(v,now){
     if(base[r*GW+c]!==4)continue;const x=c*8,y=r*8;
     ctx.fillStyle='#2b6326';ctx.fillRect(x,y,8,8);ctx.fillStyle='#4f9a3a';ctx.fillRect(x+1,y,3,3);ctx.fillRect(x+4,y+4,3,3);ctx.fillRect(x,y+5,2,2);ctx.fillStyle='#7cc458';ctx.fillRect(x+2,y+1,1,1);ctx.fillRect(x+5,y+5,1,1);ctx.fillStyle='#17401a';ctx.fillRect(x+5,y+1,2,2)
   }
+  LBL.length=0;
   if(v)tks.forEach((t,i)=>{if(!t[3])return;const fl=FL,x=(fl?W-14-Math.round(t[0]):Math.round(t[0]))-cx,y=(fl?H-14-Math.round(t[1]):Math.round(t[1]))-cy;
     ctx.save();ctx.setTransform(1,0,0,1,0,0);const hp=+t[6]||0,by=y<4?y+15:y-3;
+    const pl=v.pl&&v.pl[i];if(pl)LBL.push({i,x:x+7,y:y<12?y+24:by-2,below:y<12,n:cleanName(pl[1])||'მოთამაშე',me:i===mySlot(v)});
     for(let k=0;k<Math.max(3,hp);k++){ctx.fillStyle='#0a0c07';ctx.fillRect(x+k*5-1,by-1,5,3);ctx.fillStyle=k<hp?(hp<=1?'#ff6a4a':'#7cd65a'):'#3a2a22';ctx.fillRect(x+k*5,by,3,1)}
     ctx.restore()});
   fx=fx.filter(f=>{
@@ -694,7 +705,7 @@ function frameLoop(now){
     if(latest&&hSeen&&now-hSeen>6000&&!gone)gone='host';
   }
   last=now;
-  try{drawWorld(v,now);hud(v);ui(v)}catch(e){}
+  try{drawWorld(v,now);drawTags();hud(v);ui(v)}catch(e){}
   requestAnimationFrame(frameLoop);
 }
 requestAnimationFrame(frameLoop);
