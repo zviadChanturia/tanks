@@ -6,7 +6,7 @@
 <title>ფოლადის დუელი</title>
 <meta name="description" content="Two-player online top-down tank duel in a retro 8-bit style, with health bars and pickups for health, armor, rapid fire and heavy shells that appear on the map. One player creates a room and gets a short code, the friend enters the code, and both drive tanks around a brick, steel, water and bush arena shooting each other until one reaches five hits. Works with a touch joystick and fire button on phones and with the keyboard on desktop.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<script src="mqtt.min.js"></script>
+<script src="mqtt.min.js?v=3"></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#12160e;--panel:#1c2315;--line:#38432a;--ink:#efe6c8;--dim:#a9a58c;--me:#f2b632;--op:#3fc1c9;--hot:#e0502e}
@@ -70,7 +70,7 @@ input{font:400 22px "Press Start 2P",monospace;text-transform:uppercase;letter-s
 <body>
 <div id="app">
  <header id="hud">
-  <span class="p me"><i></i><span>შენ</span><b id="s0">0</b><span class="hp" id="h0"></span></span>
+  <span class="p me" title="v3"><i></i><span>შენ</span><b id="s0">0</b><span class="hp" id="h0"></span></span>
   <span id="ttl">ფოლადის დუელი</span>
   <span class="p op"><span class="hp" id="h1"></span><b id="s1">0</b><span>მეტოქე</span><i></i></span>
  </header>
@@ -80,7 +80,7 @@ input{font:400 22px "Press Start 2P",monospace;text-transform:uppercase;letter-s
  </main>
  <div id="pad"><div id="stick"><div id="knob"></div></div></div>
  <div id="fireBox"><button id="fire" aria-label="სროლა">ცეცხლი</button></div>
- <p id="keys">მოძრაობა: ისრები ან WASD · სროლა: Space · თითო ტანკს 3 სიცოცხლე აქვს · ვინც პირველი 5-ჯერ გაანადგურებს მეტოქეს, ის იგებს</p>
+ <p id="keys"><span style="opacity:.6">v3 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითო ტანკს 3 სიცოცხლე აქვს · ვინც პირველი 5-ჯერ გაანადგურებს მეტოქეს, ის იგებს</p>
 </div>
 <script>
 {
@@ -269,10 +269,10 @@ function takeEvents(list,skip){
 
 /* ---------- networking (MQTT relay) ---------- */
 let cli=null,role=null,code='',guestPeer=null,myPeer=null,gIn={},gSeen=0,hSeen=0,buf=[],latest=null,findT=0,notFound=false,againR=-1,gone='',full=false,TP='';
-const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 const ALPH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const brokerOf=c=>ALPH.indexOf(c[0])%2;
-const genCode=bi=>{const a=new Uint32Array(4);crypto.getRandomValues(a);let c=[...a].map(v=>ALPH[v%ALPH.length]);while(ALPH.indexOf(c[0])%2!==bi)c[0]=ALPH[(ALPH.indexOf(c[0])+1)%ALPH.length];return c.join('')};
+const NB=3,brokerOf=c=>ALPH.indexOf(c[0])%NB;
+const genCode=bi=>{const a=new Uint32Array(4);crypto.getRandomValues(a);let c=[...a].map(v=>ALPH[v%ALPH.length]);while(ALPH.indexOf(c[0])%NB!==bi)c[0]=ALPH[(ALPH.indexOf(c[0])+1)%ALPH.length];return c.join('')};
 const rid=()=>Math.random().toString(36).slice(2,10);
 let lastSendIn=0;
 const pub=(t,m)=>{try{if(cli&&cli.connected)cli.publish(TP+t,JSON.stringify(m),{qos:0})}catch(e){}};
@@ -297,10 +297,11 @@ function open(bi){
 }
 async function host(){
   leave();if(!window.mqtt){panel('offline');return}panel('conn');
-  let c=null,bi=0;
-  for(bi=0;bi<BROKERS.length&&!c;bi++)c=await open(bi);
-  bi--;
-  if(!c){panel('fail');return}
+  const tries=BROKERS.map((_,i)=>open(i).then(c=>c?{c,i}:Promise.reject()));
+  let w=null;try{w=await Promise.any(tries)}catch(e){}
+  tries.forEach(t=>t.then(o=>{if(!w||o.c!==w.c)try{o.c.end(true)}catch(e){}},()=>{}));
+  if(!w){panel('fail');return}
+  const c=w.c,bi=w.i;
   if(curPanel!=='conn'){c.end(true);return}
   cli=c;code=genCode(bi);TP='fdsteel/v1/'+code+'/';
   role='host';waitMin=false;lastEv=0;S=null;toWait();againH=-1;lastF=[fires,0];curPanel='';
@@ -353,9 +354,9 @@ function interp(now){
 /* ---------- overlay ---------- */
 const ov=$('ov');let curPanel='';
 const T={
-  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>ორი ტანკი, ერთი არენა. თითო ტანკს 3 სიცოცხლე აქვს. ვინც პირველი 5-ჯერ გაანადგურებს მეტოქეს, ის იგებს.</p><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div></div>`,
+  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>ორი ტანკი, ერთი არენა. თითო ტანკს 3 სიცოცხლე აქვს. ვინც პირველი 5-ჯერ გაანადგურებს მეტოქეს, ის იგებს.</p><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 3</p></div>`,
   find:`<div class="card"><h2>შეიყვანე ოთახის კოდი</h2><p>კოდს მეგობარი ნახავს თავის ეკრანზე, როცა „ახალ თამაშს“ დააჭერს.</p><form id="ff" class="stack"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="ოთახის კოდი"><p id="ferr" class="err" hidden>კოდი 4 სიმბოლოსგან შედგება.</p><button class="wide alt">შესვლა</button><button type="button" class="wide ghost" data-a="menu">უკან</button></form></div>`,
-  conn:`<div class="card"><h2>ვუკავშირდები…</h2><p>სერვერთან კავშირს რამდენიმე წამი სჭირდება.</p><button class="ghost" data-a="menu">გაუქმება</button></div>`,
+  conn:`<div class="card"><h2>ვუკავშირდები…</h2><p>სერვერთან კავშირს რამდენიმე წამი სჭირდება (მაქსიმუმ 10).</p><button class="ghost" data-a="menu">გაუქმება</button></div>`,
   offline:`<div class="card"><h2>კავშირის ბიბლიოთეკა ვერ ჩაიტვირთა</h2><p>შეამოწმე ინტერნეტი და განაახლე გვერდი.</p><button data-a="menu">მენიუ</button></div>`,
   fail:`<div class="card"><h2>სერვერთან დაკავშირება ვერ მოხერხდა</h2><p>შეამოწმე ინტერნეტი და სცადე თავიდან. მანამდე შეგიძლია მარტო ივარჯიშო.</p><div class="row"><button data-a="solo">ვარჯიში</button><button class="ghost" data-a="menu">მენიუ</button></div></div>`,
   wait:`<div class="card"><p style="margin:0">ოთახის კოდი</p><div class="code" id="cd"></div><p>გაუგზავნე მეგობარს: „შესვლა კოდით“ და ეს კოდი. მანამდე შეგიძლია ივარჯიშო.</p><div class="row"><button data-a="copy" id="cpb">კოპირება</button><button class="alt" data-a="hide">დამალვა</button><button class="ghost" data-a="menu">გაუქმება</button></div></div>`,
