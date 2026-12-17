@@ -6,7 +6,7 @@
 <title>ფოლადის დუელი</title>
 <meta name="description" content="Two-to-four-player online top-down tank duel in a retro 8-bit style, with health bars and pickups for health, armor, rapid fire and heavy shells that appear on the map. One player creates a room and gets a short code, the friend enters the code, and both drive tanks around a brick, steel, water and bush arena shooting each other until one reaches five hits. Works with a touch joystick and fire button on phones and with the keyboard on desktop.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<script src="mqtt.min.js?v=7"></script>
+<script src="mqtt.min.js?v=8"></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#12160e;--panel:#1c2315;--line:#38432a;--ink:#efe6c8;--dim:#a9a58c;--me:#f2b632;--op:#3fc1c9;--hot:#e0502e}
@@ -83,7 +83,7 @@ input{font:400 22px "Press Start 2P",monospace;text-transform:uppercase;letter-s
  </main>
  <div id="pad"><div id="stick"><div id="knob"></div></div></div>
  <div id="fireBox"><button id="fire" aria-label="სროლა">ცეცხლი</button></div>
- <p id="keys"><span style="opacity:.6">v7 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითოს 3 სიცოცხლე აქვს · ბოლო გადარჩენილი იგებს</p>
+ <p id="keys"><span style="opacity:.6">v8 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითოს 3 სიცოცხლე აქვს · ბოლო გადარჩენილი იგებს</p>
 </div>
 <script>
 {
@@ -104,12 +104,12 @@ function loadMap(id){
   W=C*16;H=R*16;GW=C*2;GH=R*2;VW=Math.min(W,MAXVW);VH=Math.min(H,MAXVH);
   base=new Uint8Array(GW*GH);BR0=new Uint8Array(GW*GH);
   ROWS.forEach((row,r)=>[...row].forEach((ch,c)=>{const k=KIND[ch]||0;for(let a=0;a<2;a++)for(let b=0;b<2;b++){const i=(r*2+a)*GW+c*2+b;base[i]=k;if(k===1)BR0[i]=1}}));
-  SP=id===0?[{x:65,y:193,d:0},{x:161,y:1,d:2},{x:225,y:193,d:0},{x:1,y:1,d:2}]:[{x:1,y:H-15,d:0},{x:W-15,y:1,d:2},{x:W-15,y:H-15,d:0},{x:1,y:1,d:2}];
+  SP=[{x:1,y:H-15,d:0},{x:W-15,y:1,d:2},{x:W-15,y:H-15,d:0},{x:1,y:1,d:2}];
   PKC=[];ROWS.forEach((row,r)=>[...row].forEach((ch,c)=>{if(ch==='.'&&!SP.some(s=>Math.abs(s.x-1-c*16)<32&&Math.abs(s.y-1-r*16)<32))PKC.push([c*16+1,r*16+1])}));
   decKey='';decBr=new Uint8Array(BR0);
   cv.width=VW;cv.height=VH;ctx.imageSmoothingEnabled=false;try{fit()}catch(e){}
 }
-const MAXP=4,LIVES=3;
+const MAXP=4,LIVES=3,PV=8;
 const DX=[0,1,0,-1],DY=[-1,0,1,0];
 
 const enc=br=>{let s='';for(let i=0;i<br.length;i+=8){let v=0;for(let k=0;k<8;k++)if(br[i+k])v|=1<<k;s+=String.fromCharCode(v)}return btoa(s)};
@@ -164,7 +164,8 @@ function step(inp){
     const q=inp[i]||{d:-1,f:lastF[i]};
     if(t.out){lastF[i]=q.f;return}
     if(!t.alive){
-      if(--t.rs<=0){const s=SP[i];if(S.tk.some((o,k)=>k!==i&&overlap(o,s.x,s.y))){t.rs=10;return}
+      if(--t.rs<=0){const near=c=>S.tk.some((o,k)=>k!==i&&o.alive&&Math.abs(o.x-c.x)<40&&Math.abs(o.y-c.y)<40);
+        let s=SP[i];if(near(s))s=SP.find(c=>!near(c));if(!s){t.rs=10;return}
         Object.assign(t,{x:s.x,y:s.y,d:s.d,alive:1,sh:120,cool:0,hp:3,rp:0,hv:0})}
       lastF[i]=q.f;return;
     }
@@ -236,7 +237,7 @@ function step(inp){
   if(dead.size)S.bu=S.bu.filter(b=>!dead.has(b));
 }
 const r1=v=>Math.round(v*10)/10;
-const snap=()=>({m:curMap,ph:S.ph,cd:S.cd,r:S.r,win:S.win,br:brStr,ev:S.ev.slice(),
+const snap=()=>({pv:PV,m:curMap,ph:S.ph,cd:S.cd,r:S.r,win:S.win,br:brStr,ev:S.ev.slice(),
   pl:P.map((p,i)=>{const t=S.tk[i]||{};return[p.id,p.name,t.lives|0,t.k|0,t.out|0,p.left?1:0]}),
   tk:S.tk.map(t=>[r1(t.x),r1(t.y),t.d,t.alive,t.sh>0?(t.sh>60?2:1):0,t.mv,t.hp,Math.ceil(t.rp/60),Math.ceil(t.hv/60),Math.ceil(t.sh/60)]),bu:S.bu.map(b=>[b.id,r1(b.x),r1(b.y),b.d,b.o,b.h]),pk:S.pk.map(p=>[p.id,p.t,p.x,p.y,p.life<180?1:0])});
 
@@ -320,7 +321,7 @@ const pub=(t,m)=>{try{if(cli&&cli.connected)cli.publish(TP+t,JSON.stringify(m),{
 function sendInput(){
   if(role!=='guest'||!cli)return;
   lastSendIn=performance.now();
-  pub('g',{id:myPeer,name:myName,in:{d:netDir(),f:fires}});
+  pub('g',{pv:PV,id:myPeer,name:myName,in:{d:netDir(),f:fires}});
 }
 function leave(){
   const c=cli;cli=null;
@@ -354,6 +355,7 @@ async function host(){
   c.on('message',(t,m)=>{
     if(c!==cli||!S)return;let d;try{d=JSON.parse(m.toString())}catch(e){return}
     if(!d||typeof d!=='object'||typeof d.id!=='string'||d.id.length>20||d.id==='host')return;
+    if(d.pv!==PV&&!d.bye)return;
     const i=P.findIndex(p=>p.id===d.id&&!p.left);
     if(d.bye){if(i>0)removeSlot(i);delete pending[d.id];return}
     const now=performance.now(),name=cleanName(d.name)||'მოთამაშე';
@@ -380,6 +382,7 @@ async function join(cd){
     if(!d||typeof d!=='object')return;
     if(d.bye){if(latest)gone='host';return}
     const s=d.s;
+    if(s&&typeof s==='object'&&s.pv!==PV){gone='ver';return}
     if(s&&typeof s==='object'&&Array.isArray(s.tk)&&Array.isArray(s.pl)&&s.tk.length<=MAXP){
       hSeen=performance.now();gone='';
       if(first){first=false;takeEvents(s.ev,true)}else takeEvents(s.ev);
@@ -403,7 +406,7 @@ function interp(now){
 /* ---------- overlay ---------- */
 const ov=$('ov');let curPanel='';
 const T={
-  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>2-4 ტანკი, 4 რუკა, ყველა ყველას წინააღმდეგ. თითოს 3 სიცოცხლე აქვს. ვინც ბოლომდე გადარჩება, ის იგებს.</p><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin-bottom:10px"><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 7</p></div>`,
+  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>2-4 ტანკი, 4 რუკა, ყველა ყველას წინააღმდეგ. თითოს 3 სიცოცხლე აქვს. ვინც ბოლომდე გადარჩება, ის იგებს.</p><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin-bottom:10px"><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 8</p></div>`,
   find:`<div class="card"><h2>შეიყვანე ოთახის კოდი</h2><p>კოდს მასპინძელი ნახავს თავის ეკრანზე, როცა „ახალ თამაშს“ დააჭერს.</p><form id="ff" class="stack"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="ოთახის კოდი"><p id="ferr" class="err" hidden>კოდი 4 სიმბოლოსგან შედგება.</p><button class="wide alt">შესვლა</button><button type="button" class="wide ghost" data-a="menu">უკან</button></form></div>`,
   conn:`<div class="card"><h2>ვუკავშირდები…</h2><p>სერვერთან კავშირს რამდენიმე წამი სჭირდება (მაქსიმუმ 10).</p><p id="bst" style="font-size:12px"></p><button class="ghost" data-a="menu">გაუქმება</button></div>`,
   offline:`<div class="card"><h2>კავშირის ბიბლიოთეკა ვერ ჩაიტვირთა</h2><p>შეამოწმე ინტერნეტი და განაახლე გვერდი.</p><button data-a="menu">მენიუ</button></div>`,
@@ -450,6 +453,7 @@ panel('menu');
 
 function ui(v){
   if(!role){if(['wait','waitmin','lobby','search','over','gone','spect','outb','solo'].includes(curPanel))panel('menu');return}
+  if(role==='guest'&&gone==='ver'){panel('gone');setTxt('gt','ვერსიები არ ემთხვევა');setTxt('gm','შენ და მასპინძელს თამაშის სხვადასხვა ვერსია გაქვთ. ორივემ დახურეთ და თავიდან გახსენით გვერდი (მენიუს ბოლოში ერთი და იგივე ვერსია უნდა ეწეროს).');return}
   if(role==='guest'&&gone==='host'){panel('gone');setTxt('gt','მასპინძელი გავიდა');setTxt('gm','თამაში დასრულდა. დაბრუნდი მენიუში და დაიწყე ახალი.');return}
   if(!v){panel('search');setTxt('sm',notFound?'ოთახი ვერ მოიძებნა ან კავშირი ვერ დამყარდა. შეამოწმე კოდი და სცადე თავიდან.':'ვუკავშირდები მასპინძელს…');return}
   const me=mySlot(v),host=role==='host';
@@ -553,6 +557,12 @@ function drawWorld(v,now){
     return true;
   });
   ctx.setTransform(1,0,0,1,0,0);
+  if(v&&(VW<W||VH<H)){const me=mySlot(v);
+    tks.forEach((t,i)=>{if(i===me||!t[3])return;let x=(FL?W-Math.round(t[0])-7:Math.round(t[0])+7)-cx,y=(FL?H-Math.round(t[1])-7:Math.round(t[1])+7)-cy;
+      if(x>=0&&x<VW&&y>=0&&y<VH)return;
+      const ex=Math.max(5,Math.min(VW-6,x)),ey=Math.max(5,Math.min(VH-6,y)),a=Math.atan2(y-ey,x-ex);
+      ctx.save();ctx.translate(ex,ey);ctx.rotate(a);ctx.fillStyle='#0a0c07';ctx.beginPath();ctx.moveTo(6,0);ctx.lineTo(-5,-6);ctx.lineTo(-5,6);ctx.fill();
+      ctx.fillStyle=COL[i%4][0];ctx.beginPath();ctx.moveTo(4,0);ctx.lineTo(-4,-4);ctx.lineTo(-4,4);ctx.fill();ctx.restore()})}
 }
 function hud(v){
   const e=$('pl');
@@ -582,7 +592,9 @@ function hud(v){
 
 /* ---------- fit ---------- */
 const arena=$('arena'),frame=$('frame');
-function fit(){const r=arena.getBoundingClientRect(),s=Math.max(1,Math.min((r.width-12)/VW,(r.height-12)/VH));cv.style.width=Math.floor(VW*s)+'px';cv.style.height=Math.floor(VH*s)+'px'}
+function fit(){const r=arena.getBoundingClientRect(),full=Math.min((r.width-12)/W,(r.height-12)/H)>=1.6,nw=full?W:Math.min(W,MAXVW),nh=full?H:Math.min(H,MAXVH);
+  if(nw!==VW||nh!==VH){VW=nw;VH=nh;cv.width=VW;cv.height=VH;ctx.imageSmoothingEnabled=false;CAM.init=false}
+  const s=Math.max(1,Math.min((r.width-12)/VW,(r.height-12)/VH));cv.style.width=Math.floor(VW*s)+'px';cv.style.height=Math.floor(VH*s)+'px'}
 const ro=new ResizeObserver(fit);ro.observe(arena);
 
 /* ---------- loop ---------- */
