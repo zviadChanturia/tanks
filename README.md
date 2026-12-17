@@ -4,4 +4,4 @@
 
 თამაში: https://zviadchanturia.github.io/tanks/
 
-კავშირი: [PeerJS](https://peerjs.com) (MIT, იხ. PEERJS-LICENSE).
+კავშირი: საჯარო MQTT სერვერი (EMQX, სარეზერვოდ HiveMQ) და [MQTT.js](https://github.com/mqttjs/MQTT.js) (MIT).

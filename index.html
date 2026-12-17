@@ -6,7 +6,7 @@
 <title>ფოლადის დუელი</title>
 <meta name="description" content="Two-player online top-down tank duel in a retro 8-bit style, with health bars and pickups for health, armor, rapid fire and heavy shells that appear on the map. One player creates a room and gets a short code, the friend enters the code, and both drive tanks around a brick, steel, water and bush arena shooting each other until one reaches five hits. Works with a touch joystick and fire button on phones and with the keyboard on desktop.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<script src="peerjs.min.js"></script>
+<script src="mqtt.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#12160e;--panel:#1c2315;--line:#38432a;--ink:#efe6c8;--dim:#a9a58c;--me:#f2b632;--op:#3fc1c9;--hot:#e0502e}
@@ -267,67 +267,77 @@ function takeEvents(list,skip){
     if(e[1]==='b'||e[1]==='s'||e[1]==='p')fx.push({t:e[1],x:+e[2]||0,y:+e[3]||0,s:performance.now()});sfx(e[1])}
 }
 
-/* ---------- networking (PeerJS) ---------- */
-let peer=null,conn=null,role=null,code='',guestPeer=null,myPeer=null,gIn={},buf=[],latest=null,findT=0,notFound=false,againR=-1,gone='',full=false;
-const PFX='fd-steel-duel-v1-';
-const ICE={config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},
-  {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
-  {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
-  {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}]}};
+/* ---------- networking (MQTT relay) ---------- */
+let cli=null,role=null,code='',guestPeer=null,myPeer=null,gIn={},gSeen=0,hSeen=0,buf=[],latest=null,findT=0,notFound=false,againR=-1,gone='',full=false,TP='';
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
 const ALPH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const genCode=()=>{const a=new Uint32Array(4);crypto.getRandomValues(a);return[...a].map(v=>ALPH[v%ALPH.length]).join('')};
+const brokerOf=c=>ALPH.indexOf(c[0])%2;
+const genCode=bi=>{const a=new Uint32Array(4);crypto.getRandomValues(a);let c=[...a].map(v=>ALPH[v%ALPH.length]);while(ALPH.indexOf(c[0])%2!==bi)c[0]=ALPH[(ALPH.indexOf(c[0])+1)%ALPH.length];return c.join('')};
+const rid=()=>Math.random().toString(36).slice(2,10);
 let lastSendIn=0;
-const send=(c,m)=>{try{if(c&&c.open)c.send(m)}catch(e){}};
+const pub=(t,m)=>{try{if(cli&&cli.connected)cli.publish(TP+t,JSON.stringify(m),{qos:0})}catch(e){}};
 function sendInput(){
-  if(role!=='guest'||!conn)return;
+  if(role!=='guest'||!cli)return;
   lastSendIn=performance.now();
-  send(conn,{in:{d:netDir(),f:fires},again:againR});
+  pub('g',{id:myPeer,in:{d:netDir(),f:fires},again:againR});
 }
 function leave(){
-  const p=peer,c=conn;peer=null;conn=null;role=null;guestPeer=myPeer=null;latest=null;buf=[];S=null;gone='';full=false;gIn={};clearTimeout(findT);
-  try{c&&c.close()}catch(e){}try{p&&p.destroy()}catch(e){}
+  const c=cli;cli=null;
+  if(c&&role==='host')try{c.publish(TP+'h',JSON.stringify({bye:1}))}catch(e){}
+  role=null;guestPeer=myPeer=null;latest=null;buf=[];S=null;gone='';full=false;gIn={};clearTimeout(findT);
+  if(c)setTimeout(()=>{try{c.end(true)}catch(e){}},150);
 }
-function hasPeer(){if(window.Peer)return true;panel('offline');return false}
-function host(tries=0){
-  leave();if(!hasPeer())return;panel('conn');
-  code=genCode();
-  const p=peer=new Peer(PFX+code,ICE);
-  p.on('open',()=>{if(p!==peer)return;role='host';waitMin=false;lastEv=0;S=null;toWait();againH=-1;lastF=[fires,0];curPanel='';});
-  p.on('error',e=>{if(p!==peer)return;if(e.type==='unavailable-id'&&tries<4){host(tries+1);return}if(!role)panel('fail')});
-  p.on('disconnected',()=>{if(p===peer)try{p.reconnect()}catch(e){}});
-  p.on('connection',c=>{
-    if(p!==peer)return;
-    if(conn&&conn.open){c.on('open',()=>{send(c,{full:1});setTimeout(()=>c.close(),500)});return}
-    conn=c;
-    c.on('open',()=>{if(c!==conn)return;guestPeer='g';gone='';gIn={};lastF=[fires,0];newGame(1)});
-    c.on('data',d=>{if(c===conn&&d&&typeof d==='object')gIn=d});
-    const bye=()=>{if(c!==conn)return;conn=null;guestPeer=null;gone='guest';if(role==='host'){toWait();lastF[0]=fires}};
-    c.on('close',bye);c.on('error',bye);
+function open(bi){
+  return new Promise(res=>{
+    if(!window.mqtt){res(null);return}
+    let done=false;const c=mqtt.connect(BROKERS[bi],{clientId:'fd_'+rid()+rid(),clean:true,connectTimeout:8000,reconnectPeriod:2000,keepalive:30});
+    const t=setTimeout(()=>{if(!done){done=true;try{c.end(true)}catch(e){}res(null)}},9000);
+    c.once('connect',()=>{if(done)return;done=true;clearTimeout(t);res(c)});
   });
 }
-function join(c){
-  leave();if(!hasPeer())return;
-  code=c;role='guest';notFound=false;againR=-1;lastEv=0;myPeer='g';curPanel='';
+async function host(){
+  leave();if(!window.mqtt){panel('offline');return}panel('conn');
+  let c=null,bi=0;
+  for(bi=0;bi<BROKERS.length&&!c;bi++)c=await open(bi);
+  bi--;
+  if(!c){panel('fail');return}
+  if(curPanel!=='conn'){c.end(true);return}
+  cli=c;code=genCode(bi);TP='fdsteel/v1/'+code+'/';
+  role='host';waitMin=false;lastEv=0;S=null;toWait();againH=-1;lastF=[fires,0];curPanel='';
+  c.subscribe(TP+'g');
+  c.on('message',(t,m)=>{
+    if(c!==cli)return;let d;try{d=JSON.parse(m.toString())}catch(e){return}
+    if(!d||typeof d!=='object'||typeof d.id!=='string')return;
+    if(d.bye){if(d.id===guestPeer)dropGuest();return}
+    if(!guestPeer){guestPeer=d.id;gone='';gIn=d;gSeen=performance.now();lastF=[fires,okIn(d.in,1).f];newGame(1);return}
+    if(d.id===guestPeer){gIn=d;gSeen=performance.now()}
+  });
+}
+function dropGuest(){guestPeer=null;gIn={};gone='guest';if(role==='host'){toWait();lastF[0]=fires}}
+async function join(cd){
+  leave();if(!window.mqtt){panel('offline');return}panel('conn');
+  const c=await open(brokerOf(cd));
+  if(!c){panel('fail');return}
+  if(curPanel!=='conn'){c.end(true);return}
+  cli=c;code=cd;TP='fdsteel/v1/'+code+'/';
+  role='guest';notFound=false;againR=-1;lastEv=0;myPeer=rid();curPanel='';hSeen=0;
   let first=true;
-  const p=peer=new Peer(ICE);
-  findT=setTimeout(()=>{if(!latest)notFound=true},12000);
-  p.on('error',e=>{if(p!==peer)return;if(e.type==='peer-unavailable')notFound=true});
-  p.on('open',()=>{
-    if(p!==peer)return;
-    const k=conn=p.connect(PFX+code,{serialization:'json',reliable:true});
-    k.on('open',()=>sendInput());
-    k.on('data',d=>{
-      if(k!==conn||!d||typeof d!=='object')return;
-      if(d.full){full=true;return}
-      const s=d.s;
-      if(s&&typeof s==='object'&&Array.isArray(s.tk)&&s.tk.length===2){
-        if(first){first=false;takeEvents(s.ev,true)}else takeEvents(s.ev);
-        buf.push({t:performance.now(),s});if(buf.length>10)buf.shift();latest=s;
-      }
-    });
-    k.on('close',()=>{if(k===conn&&latest)gone='host'});
+  c.subscribe(TP+'h',()=>sendInput());
+  findT=setTimeout(()=>{if(!latest)notFound=true},8000);
+  c.on('message',(t,m)=>{
+    if(c!==cli)return;let d;try{d=JSON.parse(m.toString())}catch(e){return}
+    if(!d||typeof d!=='object')return;
+    if(d.bye){if(latest)gone='host';return}
+    const s=d.s;
+    if(s&&typeof s==='object'&&Array.isArray(s.tk)&&s.tk.length===2){
+      hSeen=performance.now();gone='';
+      full=!!(s.g&&s.g!==myPeer);
+      if(first){first=false;takeEvents(s.ev,true)}else takeEvents(s.ev);
+      buf.push({t:performance.now(),s});if(buf.length>10)buf.shift();latest=s;
+    }
   });
 }
+addEventListener('pagehide',()=>{if(role==='guest')pub('g',{id:myPeer,bye:1});if(role)leave()});
 function interp(now){
   if(!buf.length)return null;
   const rt=now-90;let a=buf[0],b=buf[0];
@@ -343,19 +353,20 @@ function interp(now){
 /* ---------- overlay ---------- */
 const ov=$('ov');let curPanel='';
 const T={
-  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>ორი ტანკი, ერთი არენა. თითო ტანკს 3 სიცოცხლე აქვს. ვინც პირველი 5-ჯერ გაანადგურებს მეტოქეს, ის იგებს.</p><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button></div></div>`,
+  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>ორი ტანკი, ერთი არენა. თითო ტანკს 3 სიცოცხლე აქვს. ვინც პირველი 5-ჯერ გაანადგურებს მეტოქეს, ის იგებს.</p><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div></div>`,
   find:`<div class="card"><h2>შეიყვანე ოთახის კოდი</h2><p>კოდს მეგობარი ნახავს თავის ეკრანზე, როცა „ახალ თამაშს“ დააჭერს.</p><form id="ff" class="stack"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="ოთახის კოდი"><p id="ferr" class="err" hidden>კოდი 4 სიმბოლოსგან შედგება.</p><button class="wide alt">შესვლა</button><button type="button" class="wide ghost" data-a="menu">უკან</button></form></div>`,
-  conn:`<div class="card"><h2>ვუკავშირდები…</h2><p>ერთი წამით.</p></div>`,
+  conn:`<div class="card"><h2>ვუკავშირდები…</h2><p>სერვერთან კავშირს რამდენიმე წამი სჭირდება.</p><button class="ghost" data-a="menu">გაუქმება</button></div>`,
   offline:`<div class="card"><h2>კავშირის ბიბლიოთეკა ვერ ჩაიტვირთა</h2><p>შეამოწმე ინტერნეტი და განაახლე გვერდი.</p><button data-a="menu">მენიუ</button></div>`,
-  fail:`<div class="card"><h2>სერვერთან დაკავშირება ვერ მოხერხდა</h2><p>შეამოწმე ინტერნეტი და სცადე თავიდან.</p><button data-a="menu">მენიუ</button></div>`,
+  fail:`<div class="card"><h2>სერვერთან დაკავშირება ვერ მოხერხდა</h2><p>შეამოწმე ინტერნეტი და სცადე თავიდან. მანამდე შეგიძლია მარტო ივარჯიშო.</p><div class="row"><button data-a="solo">ვარჯიში</button><button class="ghost" data-a="menu">მენიუ</button></div></div>`,
   wait:`<div class="card"><p style="margin:0">ოთახის კოდი</p><div class="code" id="cd"></div><p>გაუგზავნე მეგობარს: „შესვლა კოდით“ და ეს კოდი. მანამდე შეგიძლია ივარჯიშო.</p><div class="row"><button data-a="copy" id="cpb">კოპირება</button><button class="alt" data-a="hide">დამალვა</button><button class="ghost" data-a="menu">გაუქმება</button></div></div>`,
+  solo:`<div class="card mini"><button class="ghost" data-a="menu">ვარჯიში · მენიუ</button></div>`,
   waitmin:`<div class="card mini"><button class="ghost" data-a="show">კოდი: <span id="cd"></span></button></div>`,
   search:`<div class="card"><h2>ვეძებ ოთახს</h2><div class="code" id="cd"></div><p id="sm">ვუკავშირდები მასპინძელს…</p><button class="ghost" data-a="menu">გაუქმება</button></div>`,
   over:`<div class="card"><h2 id="ot"></h2><div class="code" id="osc"></div><p id="om"></p><div class="row"><button id="agb" data-a="again">კიდევ ერთხელ</button><button class="ghost" data-a="menu">მენიუ</button></div></div>`,
   gone:`<div class="card"><h2 id="gt"></h2><p id="gm"></p><button data-a="menu">მენიუ</button></div>`,
   spect:`<div class="card"><p style="margin:0">ოთახი სავსეა, იქ უკვე ორი მოთამაშეა.</p><div class="row" style="margin-top:8px"><button class="ghost" data-a="menu">მენიუ</button></div></div>`
 };
-const TOP=new Set(['wait','waitmin','spect']);let waitMin=false;
+const TOP=new Set(['wait','waitmin','solo','spect']);let waitMin=false;
 function panel(n){
   if(n===curPanel)return;curPanel=n;
   ov.className=TOP.has(n)?'top':'';
@@ -370,6 +381,7 @@ ov.addEventListener('click',e=>{
   const a=b.dataset.a;
   if(a==='new')host();
   else if(a==='find')panel('find');
+  else if(a==='solo'){leave();role='host';lastEv=0;S=null;toWait();lastF=[fires,0]}
   else if(a==='hide'){waitMin=true}else if(a==='show'){waitMin=false}
   else if(a==='menu'){leave();panel('menu')}
   else if(a==='copy'){const t=code;try{navigator.clipboard.writeText(t).then(()=>{b.textContent='დაკოპირდა ✓'},()=>{b.textContent=t})}catch(_){b.textContent=t}}
@@ -380,7 +392,7 @@ panel('menu');
 function ui(v){
   if(!role){if(['wait','search','over','gone','spect'].includes(curPanel))panel('menu');return}
   if(role==='host'){
-    if(S.ph==='wait'){panel(waitMin?'waitmin':'wait');return}
+    if(S.ph==='wait'){panel(!cli?'solo':waitMin?'waitmin':'wait');return}
     if(S.ph==='over'){panel('over');overTxt(S.win===0,S.sc[0],S.sc[1],againH===S.r);return}
     panel('');return;
   }
@@ -495,10 +507,12 @@ function frameLoop(now){
     if(S.ph==='over'&&againH===S.r&&gi.again===S.r)newGame(S.r+1);
     while(acc>=DT){step(inp);acc-=DT}
     v=snap();takeEvents(v.ev);
-    if(conn&&now-lastSend>=50){lastSend=now;send(conn,{s:v})}
+    if(cli&&now-lastSend>=50){lastSend=now;pub('h',{s:v})}
+    if(guestPeer&&now-gSeen>6000)dropGuest();
   }else if(role==='guest'){
     v=interp(now);
     if(now-lastSendIn>700)sendInput();
+    if(latest&&hSeen&&now-hSeen>6000&&!gone)gone='host';
   }
   last=now;
   try{drawWorld(v,now);hud(v);ui(v)}catch(e){}
