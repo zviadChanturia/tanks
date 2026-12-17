@@ -6,7 +6,7 @@
 <title>ფოლადის დუელი</title>
 <meta name="description" content="Two-to-four-player online top-down tank duel in a retro 8-bit style, with health bars and pickups for health, armor, rapid fire and heavy shells that appear on the map. One player creates a room and gets a short code, the friend enters the code, and both drive tanks around a brick, steel, water and bush arena shooting each other until one reaches five hits. Works with a touch joystick and fire button on phones and with the keyboard on desktop.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<script src="mqtt.min.js?v=10"></script>
+<script src="mqtt.min.js?v=11"></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#12160e;--panel:#1c2315;--line:#38432a;--ink:#efe6c8;--dim:#a9a58c;--me:#f2b632;--op:#3fc1c9;--hot:#e0502e}
@@ -83,7 +83,7 @@ input{font:400 22px "Press Start 2P",monospace;text-transform:uppercase;letter-s
  </main>
  <div id="pad"><div id="stick"><div id="knob"></div></div></div>
  <div id="fireBox"><button id="fire" aria-label="სროლა">ცეცხლი</button></div>
- <p id="keys"><span style="opacity:.6">v10 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითოს 3 სიცოცხლე აქვს · ბოლო გადარჩენილი იგებს</p>
+ <p id="keys"><span style="opacity:.6">v11 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითოს 3 სიცოცხლე აქვს · ბოლო გადარჩენილი იგებს</p>
 </div>
 <script>
 {
@@ -109,7 +109,7 @@ function loadMap(id){
   decKey='';decBr=new Uint8Array(BR0);
   cv.width=VW;cv.height=VH;ctx.imageSmoothingEnabled=false;try{fit()}catch(e){}
 }
-const MAXP=4,LIVES=3,PV=8;
+const MAXP=4,LIVES=3,PV=11;
 const DX=[0,1,0,-1],DY=[-1,0,1,0];
 
 const enc=br=>{let s='';for(let i=0;i<br.length;i+=8){let v=0;for(let k=0;k<8;k++)if(br[i+k])v|=1<<k;s+=String.fromCharCode(v)}return btoa(s)};
@@ -308,12 +308,27 @@ let cli=null,role=null,code='',myPeer=null,hSeen=0,buf=[],latest=null,findT=0,no
 const BROKERS=[{n:'eclipse',u:'wss://mqtt.eclipseprojects.io:443/mqtt'},{n:'shiftr',u:'wss://public.cloud.shiftr.io:443',o:{username:'public',password:'public'}},
   {n:'emqx',u:'wss://broker.emqx.io:8084/mqtt'},{n:'hivemq',u:'wss://broker.hivemq.com:8884/mqtt'},{n:'mosquitto',u:'wss://test.mosquitto.org:8081/mqtt'}];
 const BST={};
-function bstShow(){const e=$('bst');if(e)e.textContent=BROKERS.map((b,i)=>BST[i]?b.n+': '+BST[i]:'').filter(Boolean).join(' · ')}
+function bstShow(){const e=$('bst');if(e)e.textContent=[...BROKERS,{n:'სერვერი'}].map((b,i)=>BST[i]?b.n+': '+BST[i]:'').filter(Boolean).join(' · ')}
 const ALPH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const mySlot=v=>role==='host'?0:(v&&Array.isArray(v.pl)?v.pl.findIndex(p=>p&&p[0]===myPeer):-1);
 const flip=()=>{const m=role==='guest'?mySlot(latest):0;return m===1||m===3};
 const cleanName=n=>String(n==null?'':n).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,12);
-const NB=5,brokerOf=c=>ALPH.indexOf(c[0])%NB;
+const NB=6,SRV=5,brokerOf=c=>ALPH.indexOf(c[0])%NB;
+/* own relay server (Cloudflare). Empty = use public MQTT brokers only. */
+const SERVER='';
+function openWS(url){
+  return new Promise(res=>{
+    let ws,done=false;const h={};
+    const fin=v=>{if(!done){done=true;res(v)}};
+    try{ws=new WebSocket(url)}catch(e){fin(null);return}
+    const c={connected:false,publish(t,m){try{if(ws.readyState===1)ws.send(m)}catch(e){}},subscribe(t,cb){if(cb)setTimeout(cb,0)},unsubscribe(){},removeListener(){},once(){},
+      on(e,f){(h[e]=h[e]||[]).push(f)},end(){try{ws.close()}catch(e){}}};
+    const tm=setTimeout(()=>{try{ws.close()}catch(e){}fin(null)},5000);
+    ws.onopen=()=>{clearTimeout(tm);c.connected=true;fin(c)};
+    ws.onclose=()=>{clearTimeout(tm);c.connected=false;fin(null);(h.message||[]).forEach(f=>f('x','{"bye":1}'))};
+    ws.onmessage=e=>{if(typeof e.data==='string'&&e.data!=='pong')(h.message||[]).forEach(f=>f('x',e.data))};
+  });
+}
 const genCode=bi=>{const a=new Uint32Array(4);crypto.getRandomValues(a);let c=[...a].map(v=>ALPH[v%ALPH.length]);while(ALPH.indexOf(c[0])%NB!==bi)c[0]=ALPH[(ALPH.indexOf(c[0])+1)%ALPH.length];return c.join('')};
 const rid=()=>Math.random().toString(36).slice(2,10);
 let lastSendIn=0;
@@ -351,7 +366,13 @@ function rtt(c){
 }
 async function host(){
   for(const k in BST)delete BST[k];
-  leave();if(!window.mqtt){panel('offline');return}panel('conn');
+  leave();panel('conn');
+  if(SERVER){BST[SRV]='…';bstShow();
+    for(let k=0;k<4;k++){const cd=genCode(SRV),c=await openWS(SERVER+'/room/'+cd+'?role=host');
+      if(curPanel!=='conn'){if(c)c.end();return}
+      if(c){BST[SRV]='✓';bstShow();cli=c;code=cd;TP='fdsteel/v1/'+code+'/';hostSetup(c);return}}
+    BST[SRV]='ვერ დაუკავშირდა';bstShow();}
+  if(!window.mqtt){panel('offline');return}
   const ok=[];const tries=BROKERS.map((_,i)=>open(i).then(c=>{if(c){ok.push({c,i});return{c,i}}return Promise.reject()}));
   let w=null;try{await Promise.any(tries)}catch(e){}
   if(ok.length){await Promise.race([Promise.allSettled(tries),new Promise(r=>setTimeout(r,500))]);
@@ -363,6 +384,9 @@ async function host(){
   const c=w.c,bi=w.i;
   if(curPanel!=='conn'){c.end(true);return}
   cli=c;code=genCode(bi);TP='fdsteel/v1/'+code+'/';
+  hostSetup(c);
+}
+function hostSetup(c){
   startHost();curPanel='';
   c.subscribe(TP+'g');
   c.on('message',(t,m)=>{
@@ -381,8 +405,13 @@ async function host(){
 function startHost(){role='host';waitMin=false;lastEv=0;S=null;P=[{id:'host',name:myName,in:{},seen:0}];pending={};lastF=[fires,0,0,0];toLobby()}
 async function join(cd){
   for(const k in BST)delete BST[k];
-  leave();if(!window.mqtt){panel('offline');return}panel('conn');
-  const c=await open(brokerOf(cd));
+  leave();panel('conn');
+  const srv=brokerOf(cd)===SRV;
+  if(srv&&!SERVER){panel('fail');return}
+  if(!srv&&!window.mqtt){panel('offline');return}
+  if(srv){BST[SRV]='…';bstShow()}
+  const c=srv?await openWS(SERVER+'/room/'+cd+'?role=guest'):await open(brokerOf(cd));
+  if(srv){BST[SRV]=c?'✓':'ვერ დაუკავშირდა';bstShow()}
   if(!c){panel('fail');return}
   if(curPanel!=='conn'){c.end(true);return}
   cli=c;code=cd;TP='fdsteel/v1/'+code+'/';
@@ -427,7 +456,7 @@ function interp(now){
 /* ---------- overlay ---------- */
 const ov=$('ov');let curPanel='';
 const T={
-  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>2-4 ტანკი, 4 რუკა, ყველა ყველას წინააღმდეგ. თითოს 3 სიცოცხლე აქვს. ვინც ბოლომდე გადარჩება, ის იგებს.</p><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin-bottom:10px"><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 10</p></div>`,
+  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>2-4 ტანკი, 4 რუკა, ყველა ყველას წინააღმდეგ. თითოს 3 სიცოცხლე აქვს. ვინც ბოლომდე გადარჩება, ის იგებს.</p><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin-bottom:10px"><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 11</p></div>`,
   find:`<div class="card"><h2>შეიყვანე ოთახის კოდი</h2><p>კოდს მასპინძელი ნახავს თავის ეკრანზე, როცა „ახალ თამაშს“ დააჭერს.</p><form id="ff" class="stack"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="ოთახის კოდი"><p id="ferr" class="err" hidden>კოდი 4 სიმბოლოსგან შედგება.</p><button class="wide alt">შესვლა</button><button type="button" class="wide ghost" data-a="menu">უკან</button></form></div>`,
   conn:`<div class="card"><h2>ვუკავშირდები…</h2><p>სერვერთან კავშირს რამდენიმე წამი სჭირდება (მაქსიმუმ 10).</p><p id="bst" style="font-size:12px"></p><button class="ghost" data-a="menu">გაუქმება</button></div>`,
   offline:`<div class="card"><h2>კავშირის ბიბლიოთეკა ვერ ჩაიტვირთა</h2><p>შეამოწმე ინტერნეტი და განაახლე გვერდი.</p><button data-a="menu">მენიუ</button></div>`,
