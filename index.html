@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>ფოლადის დუელი</title>
-<meta name="description" content="Two-player online top-down tank duel in a retro 8-bit style, with health bars and pickups for health, armor, rapid fire and heavy shells that appear on the map. One player creates a room and gets a short code, the friend enters the code, and both drive tanks around a brick, steel, water and bush arena shooting each other until one reaches five hits. Works with a touch joystick and fire button on phones and with the keyboard on desktop.">
+<meta name="description" content="Two-to-four-player online top-down tank duel in a retro 8-bit style, with health bars and pickups for health, armor, rapid fire and heavy shells that appear on the map. One player creates a room and gets a short code, the friend enters the code, and both drive tanks around a brick, steel, water and bush arena shooting each other until one reaches five hits. Works with a touch joystick and fire button on phones and with the keyboard on desktop.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<script src="mqtt.min.js?v=5"></script>
+<script src="mqtt.min.js?v=6"></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#12160e;--panel:#1c2315;--line:#38432a;--ink:#efe6c8;--dim:#a9a58c;--me:#f2b632;--op:#3fc1c9;--hot:#e0502e}
@@ -21,7 +21,11 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans Geo
 #hud b{font:400 16px "Press Start 2P",monospace}
 .me b{color:var(--me)}.op b{color:var(--op)}
 .hp{color:#ff6a4a;font-size:13px;letter-spacing:-1px;white-space:nowrap}.hp small{color:var(--dim);letter-spacing:0;margin-left:4px;font-size:11px}
-@media(max-width:560px){#ttl{display:none}}
+#pl{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:center;width:100%}
+.pc{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px}.pc i{width:12px;height:12px;border-radius:2px}.pc b{font:400 12px "Press Start 2P",monospace;color:var(--me)}
+.pc.you .nmx{text-decoration:underline;text-underline-offset:3px}.pc.out{opacity:.45}.pc small{color:var(--dim);font-size:11px;font-weight:400}
+.pls{color:var(--ink)!important;font-weight:700}
+input.nm{font:700 17px "Noto Sans Georgian",sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)}
 #ttl{font-weight:900;font-size:15px;letter-spacing:.02em;text-align:center}
 #arena{grid-area:arena;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #frame{position:relative;border:3px solid #4b5736;border-radius:4px;box-shadow:0 0 0 3px #0a0c07,0 12px 40px #000a;background:#20261a;line-height:0}
@@ -70,9 +74,7 @@ input{font:400 22px "Press Start 2P",monospace;text-transform:uppercase;letter-s
 <body>
 <div id="app">
  <header id="hud">
-  <span class="p me" title="v5"><i></i><span>შენ</span><b id="s0">0</b><span class="hp" id="h0"></span></span>
-  <span id="ttl">ფოლადის დუელი</span>
-  <span class="p op"><span class="hp" id="h1"></span><b id="s1">0</b><span>მეტოქე</span><i></i></span>
+  <div id="pl"></div>
  </header>
  <main id="arena">
   <div id="frame"><canvas id="cv" width="240" height="208"></canvas><div id="big"></div></div>
@@ -80,7 +82,7 @@ input{font:400 22px "Press Start 2P",monospace;text-transform:uppercase;letter-s
  </main>
  <div id="pad"><div id="stick"><div id="knob"></div></div></div>
  <div id="fireBox"><button id="fire" aria-label="სროლა">ცეცხლი</button></div>
- <p id="keys"><span style="opacity:.6">v5 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითო ტანკს 3 სიცოცხლე აქვს · ვინც პირველი 5-ჯერ გაანადგურებს მეტოქეს, ის იგებს</p>
+ <p id="keys"><span style="opacity:.6">v6 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითოს 3 სიცოცხლე აქვს · ბოლო გადარჩენილი იგებს</p>
 </div>
 <script>
 {
@@ -95,7 +97,8 @@ const ROWS=[...half];for(let r=5;r>=0;r--)ROWS.push([...half[r]].reverse().join(
 const KIND={'#':1,'s':2,'~':3,'*':4};
 const base=new Uint8Array(GW*GH),BR0=new Uint8Array(GW*GH);
 ROWS.forEach((row,r)=>[...row].forEach((ch,c)=>{const k=KIND[ch]||0;for(let a=0;a<2;a++)for(let b=0;b<2;b++){const i=(r*2+a)*GW+c*2+b;base[i]=k;if(k===1)BR0[i]=1}}));
-const SP=[{x:65,y:193,d:0},{x:161,y:1,d:2}];
+const SP=[{x:65,y:193,d:0},{x:161,y:1,d:2},{x:225,y:193,d:0},{x:1,y:1,d:2}];
+const MAXP=4,LIVES=3;
 const DX=[0,1,0,-1],DY=[-1,0,1,0];
 
 const enc=br=>{let s='';for(let i=0;i<br.length;i+=8){let v=0;for(let k=0;k<8;k++)if(br[i+k])v|=1<<k;s+=String.fromCharCode(v)}return btoa(s)};
@@ -103,40 +106,60 @@ let decKey='',decBr=new Uint8Array(BR0);
 const dec=b=>{if(b===decKey)return decBr;try{const s=atob(b),o=new Uint8Array(GW*GH);for(let i=0;i<o.length;i++)o[i]=(s.charCodeAt(i>>3)>>(i&7))&1;decKey=b;decBr=o}catch(e){}return decBr};
 
 /* ---------- simulation (host only) ---------- */
-let S=null,brStr='',lastF=[0,0],againH=-1;
-const mkTank=i=>({x:SP[i].x,y:SP[i].y,d:SP[i].d,alive:1,rs:0,sh:120,cool:0,mv:0,hp:3,rp:0,hv:0});
+let S=null,brStr='',lastF=[0,0,0,0];
+/* P: player slots, slot 0 is the host: {id,name,in,seen,left} */
+let P=[],pending={};
+const mkTank=i=>({x:SP[i].x,y:SP[i].y,d:SP[i].d,alive:1,rs:0,sh:120,cool:0,mv:0,hp:3,rp:0,hv:0,lives:LIVES,k:0,out:0});
 const PKC=[];ROWS.forEach((row,r)=>[...row].forEach((ch,c)=>{if(ch==='.'&&!SP.some(s=>Math.abs(s.x-1-c*16)<32&&Math.abs(s.y-1-r*16)<32))PKC.push([c*16+1,r*16+1])}));
 const PKT='harp';
 function newGame(r,ph){
   const evId=S?S.evId:0,ev=S?S.ev:[];
-  S={ph:ph||'count',cd:180,r,win:-1,sc:[0,0],br:new Uint8Array(BR0),tk:[mkTank(0),mkTank(1)],bu:[],ev,evId,bid:0,pk:[],pkT:300,pid:S?S.pid:0};
+  S={ph:ph||'count',cd:180,r,win:-1,br:new Uint8Array(BR0),tk:P.map((_,i)=>mkTank(i)),bu:[],ev,evId,bid:0,pk:[],pkT:300,pid:S?S.pid:0};
   brStr=enc(S.br);
 }
-function toWait(){newGame(0,'wait');S.tk[1].alive=0;S.tk[1].rs=1e9}
+function toLobby(){
+  const r=S?S.r+1:0;
+  P=P.filter((p,i)=>i===0||!p.left);
+  for(const id in pending){if(P.length<MAXP){P.push(pending[id]);delete pending[id]}}
+  newGame(r,'lobby');
+}
+function addToLobby(p){P.push(p);S.tk.push(mkTank(P.length-1))}
+function removeSlot(i){
+  if(S.ph==='lobby'){P.splice(i,1);S.tk.splice(i,1);S.tk.forEach((t,k)=>{if(k>=i)Object.assign(t,mkTank(k))});S.bu=S.bu.filter(b=>b.o<P.length);lastF.splice(i,1);lastF.push(0);return}
+  P[i].left=1;const t=S.tk[i];if(t){if(t.alive)ev('b',t.x+7,t.y+7);t.alive=0;t.out=1;t.lives=0}
+  checkWin();
+}
+function checkWin(){
+  if(S.ph!=='play'&&S.ph!=='count')return;
+  const live=S.tk.map((t,i)=>i).filter(i=>!S.tk[i].out);
+  if(live.length<=1){S.ph='over';S.win=live.length?live[0]:-1}
+}
 const blockT=i=>(base[i]===1&&S.br[i])||base[i]===2||base[i]===3;
 const blockB=i=>(base[i]===1&&S.br[i])||base[i]===2;
 function cellsIn(x0,y0,x1,y1,f){const c0=Math.max(0,Math.floor(x0/8)),c1=Math.min(GW-1,Math.floor(x1/8)),r0=Math.max(0,Math.floor(y0/8)),r1=Math.min(GH-1,Math.floor(y1/8));for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++)if(f(r*GW+c))return true;return false}
+const overlap=(o,x,y)=>o.alive&&Math.abs(o.x-x)<TS&&Math.abs(o.y-y)<TS;
 function free(x,y,i){
   if(x<0||y<0||x+TS>W||y+TS>H)return false;
   if(cellsIn(x,y,x+TS-.01,y+TS-.01,blockT))return false;
-  const o=S.tk[1-i];if(o.alive&&Math.abs(o.x-x)<TS&&Math.abs(o.y-y)<TS)return false;
-  return true;
+  return !S.tk.some((o,k)=>k!==i&&overlap(o,x,y));
 }
 const snap8=v=>Math.round((v-1)/8)*8+1;
-function ev(t,x,y){S.evId++;S.ev.push([S.evId,t,Math.round(x),Math.round(y)]);if(S.ev.length>12)S.ev.shift()}
+function ev(t,x,y){S.evId++;S.ev.push([S.evId,t,Math.round(x),Math.round(y)]);if(S.ev.length>16)S.ev.shift()}
 function okIn(p,i){const d=p&&Number.isInteger(p.d)&&p.d>=-1&&p.d<=3?p.d:-1;const f=p&&Number.isFinite(p.f)?p.f:lastF[i];return{d,f}}
 function step(inp){
-  if(S.ph==='count'){lastF=[inp[0].f,inp[1].f];if(--S.cd<=0){S.ph='play';S.cd=0}return}
+  if(S.ph==='count'){inp.forEach((q,i)=>lastF[i]=q.f);if(--S.cd<=0){S.ph='play';S.cd=0}return}
   if(S.ph==='over')return;
   if(S.ph==='play'&&S.cd>-60)S.cd--;
   S.tk.forEach((t,i)=>{
-    if(S.ph==='wait'&&i===1)return;
+    const q=inp[i]||{d:-1,f:lastF[i]};
+    if(t.out){lastF[i]=q.f;return}
     if(!t.alive){
-      if(--t.rs<=0){const s=SP[i],o=S.tk[1-i];if(o.alive&&Math.abs(o.x-s.x)<TS&&Math.abs(o.y-s.y)<TS){t.rs=10;return}Object.assign(t,mkTank(i))}
-      lastF[i]=inp[i].f;return;
+      if(--t.rs<=0){const s=SP[i];if(S.tk.some((o,k)=>k!==i&&overlap(o,s.x,s.y))){t.rs=10;return}
+        Object.assign(t,{x:s.x,y:s.y,d:s.d,alive:1,sh:120,cool:0,hp:3,rp:0,hv:0})}
+      lastF[i]=q.f;return;
     }
     if(t.sh>0)t.sh--;if(t.cool>0)t.cool--;if(t.rp>0)t.rp--;if(t.hv>0)t.hv--;
-    const d=inp[i].d;
+    const d=q.d;
     if(d>=0){
       if(d!==t.d){
         if((d&1)!==(t.d&1)){
@@ -148,21 +171,21 @@ function step(inp){
       if(free(nx,ny,i)){t.x=nx;t.y=ny}
       t.mv=(t.mv+1)&15;
     }
-    if(inp[i].f>lastF[i]){
-      lastF[i]=inp[i].f;
+    if(q.f>lastF[i]){
+      lastF[i]=q.f;
       if(t.cool<=0&&S.bu.filter(b=>b.o===i).length<(t.rp?2:1)){
         const cx=t.x+7,cy=t.y+7;
         S.bu.push({id:++S.bid,x:cx+DX[t.d]*8,y:cy+DY[t.d]*8,d:t.d,o:i,h:t.hv>0?1:0,sp:t.rp?4:3});
         t.cool=t.rp?8:14;ev('f',cx,cy);
       }
-    }else if(inp[i].f<lastF[i])lastF[i]=inp[i].f;
+    }else if(q.f<lastF[i])lastF[i]=q.f;
   });
   if(--S.pkT<=0){S.pkT=420+Math.random()*300|0;
-    if(S.pk.length<2){const fr=PKC.filter(([x,y])=>!S.pk.some(p=>p.x===x&&p.y===y)&&!S.tk.some(t=>t.alive&&Math.abs(t.x-x)<TS&&Math.abs(t.y-y)<TS));
+    if(S.pk.length<2+(S.tk.length>2?1:0)){const fr=PKC.filter(([x,y])=>!S.pk.some(p=>p.x===x&&p.y===y)&&!S.tk.some(t=>overlap(t,x,y)));
       if(fr.length){const [x,y]=fr[Math.random()*fr.length|0];S.pk.push({id:++S.pid,t:PKT[Math.random()*4|0],x,y,life:900})}}}
   S.pk=S.pk.filter(p=>{
     if(--p.life<=0)return false;
-    for(const t of S.tk){if(t.alive&&Math.abs(t.x-p.x)<TS&&Math.abs(t.y-p.y)<TS){
+    for(const t of S.tk){if(overlap(t,p.x,p.y)){
       if(p.t==='h')t.hp=Math.min(5,t.hp+1);else if(p.t==='a')t.sh=Math.max(t.sh,480);else if(p.t==='r')t.rp=720;else t.hv=720;
       ev('p',p.x+7,p.y+7);return false}}
     return true;
@@ -180,17 +203,18 @@ function step(inp){
         if(hit)brStr=enc(S.br);
         dead.add(b);ev('s',b.x,b.y);continue;
       }
-      for(let i=0;i<2;i++){
+      for(let i=0;i<S.tk.length;i++){
         const t=S.tk[i];
         if(i===b.o||!t.alive)continue;
         if(b.x+2>t.x&&b.x-2<t.x+TS&&b.y+2>t.y&&b.y-2<t.y+TS){
           dead.add(b);
-          if(t.sh>0){ev('s',b.x,b.y)}
+          if(t.sh>0||S.ph!=='play'){ev('s',b.x,b.y)}
           else{
             t.hp-=b.h?2:1;
             if(t.hp>0){ev('s',b.x,b.y);t.sh=Math.max(t.sh,20);break}
-            t.alive=0;t.rs=150;ev('b',t.x+7,t.y+7);
-            if(S.ph==='play'){S.sc[b.o]++;if(S.sc[b.o]>=WIN){S.ph='over';S.win=b.o}}
+            t.alive=0;t.rs=150;t.lives--;ev('b',t.x+7,t.y+7);
+            if(S.tk[b.o])S.tk[b.o].k++;
+            if(t.lives<=0){t.out=1;checkWin()}
           }
           break;
         }
@@ -202,7 +226,8 @@ function step(inp){
   if(dead.size)S.bu=S.bu.filter(b=>!dead.has(b));
 }
 const r1=v=>Math.round(v*10)/10;
-const snap=()=>({ph:S.ph,cd:S.cd,g:guestPeer,r:S.r,win:S.win,sc:S.sc.slice(),br:brStr,ev:S.ev.slice(),
+const snap=()=>({ph:S.ph,cd:S.cd,r:S.r,win:S.win,br:brStr,ev:S.ev.slice(),
+  pl:P.map((p,i)=>{const t=S.tk[i]||{};return[p.id,p.name,t.lives|0,t.k|0,t.out|0,p.left?1:0]}),
   tk:S.tk.map(t=>[r1(t.x),r1(t.y),t.d,t.alive,t.sh>0?(t.sh>60?2:1):0,t.mv,t.hp,Math.ceil(t.rp/60),Math.ceil(t.hv/60),Math.ceil(t.sh/60)]),bu:S.bu.map(b=>[b.id,r1(b.x),r1(b.y),b.d,b.o,b.h]),pk:S.pk.map(p=>[p.id,p.t,p.x,p.y,p.life<180?1:0])});
 
 /* ---------- input ---------- */
@@ -268,13 +293,15 @@ function takeEvents(list,skip){
 }
 
 /* ---------- networking (MQTT relay) ---------- */
-let cli=null,role=null,code='',guestPeer=null,myPeer=null,gIn={},gSeen=0,hSeen=0,buf=[],latest=null,findT=0,notFound=false,againR=-1,gone='',full=false,TP='';
+let cli=null,role=null,code='',myPeer=null,hSeen=0,buf=[],latest=null,findT=0,notFound=false,gone='',TP='',myName='';
 const BROKERS=[{n:'eclipse',u:'wss://mqtt.eclipseprojects.io:443/mqtt'},{n:'shiftr',u:'wss://public.cloud.shiftr.io:443',o:{username:'public',password:'public'}},
   {n:'emqx',u:'wss://broker.emqx.io:8084/mqtt'},{n:'hivemq',u:'wss://broker.hivemq.com:8884/mqtt'},{n:'mosquitto',u:'wss://test.mosquitto.org:8081/mqtt'}];
 const BST={};
 function bstShow(){const e=$('bst');if(e)e.textContent=BROKERS.map((b,i)=>BST[i]?b.n+': '+BST[i]:'').filter(Boolean).join(' · ')}
 const ALPH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const flip=()=>role==='guest'&&latest&&latest.g===myPeer;
+const mySlot=v=>role==='host'?0:(v&&Array.isArray(v.pl)?v.pl.findIndex(p=>p&&p[0]===myPeer):-1);
+const flip=()=>{const m=role==='guest'?mySlot(latest):0;return m===1||m===3};
+const cleanName=n=>String(n==null?'':n).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,12);
 const NB=5,brokerOf=c=>ALPH.indexOf(c[0])%NB;
 const genCode=bi=>{const a=new Uint32Array(4);crypto.getRandomValues(a);let c=[...a].map(v=>ALPH[v%ALPH.length]);while(ALPH.indexOf(c[0])%NB!==bi)c[0]=ALPH[(ALPH.indexOf(c[0])+1)%ALPH.length];return c.join('')};
 const rid=()=>Math.random().toString(36).slice(2,10);
@@ -283,12 +310,13 @@ const pub=(t,m)=>{try{if(cli&&cli.connected)cli.publish(TP+t,JSON.stringify(m),{
 function sendInput(){
   if(role!=='guest'||!cli)return;
   lastSendIn=performance.now();
-  pub('g',{id:myPeer,in:{d:netDir(),f:fires},again:againR});
+  pub('g',{id:myPeer,name:myName,in:{d:netDir(),f:fires}});
 }
 function leave(){
   const c=cli;cli=null;
   if(c&&role==='host')try{c.publish(TP+'h',JSON.stringify({bye:1}))}catch(e){}
-  role=null;guestPeer=myPeer=null;latest=null;buf=[];S=null;gone='';full=false;gIn={};clearTimeout(findT);
+  if(c&&role==='guest')try{c.publish(TP+'g',JSON.stringify({id:myPeer,bye:1}))}catch(e){}
+  role=null;myPeer=null;latest=null;buf=[];S=null;gone='';P=[];pending={};clearTimeout(findT);
   if(c)setTimeout(()=>{try{c.end(true)}catch(e){}},150);
 }
 function open(bi){
@@ -311,17 +339,21 @@ async function host(){
   const c=w.c,bi=w.i;
   if(curPanel!=='conn'){c.end(true);return}
   cli=c;code=genCode(bi);TP='fdsteel/v1/'+code+'/';
-  role='host';waitMin=false;lastEv=0;S=null;toWait();againH=-1;lastF=[fires,0];curPanel='';
+  startHost();curPanel='';
   c.subscribe(TP+'g');
   c.on('message',(t,m)=>{
-    if(c!==cli)return;let d;try{d=JSON.parse(m.toString())}catch(e){return}
-    if(!d||typeof d!=='object'||typeof d.id!=='string')return;
-    if(d.bye){if(d.id===guestPeer)dropGuest();return}
-    if(!guestPeer){guestPeer=d.id;gone='';gIn=d;gSeen=performance.now();lastF=[fires,okIn(d.in,1).f];newGame(1);return}
-    if(d.id===guestPeer){gIn=d;gSeen=performance.now()}
+    if(c!==cli||!S)return;let d;try{d=JSON.parse(m.toString())}catch(e){return}
+    if(!d||typeof d!=='object'||typeof d.id!=='string'||d.id.length>20||d.id==='host')return;
+    const i=P.findIndex(p=>p.id===d.id&&!p.left);
+    if(d.bye){if(i>0)removeSlot(i);delete pending[d.id];return}
+    const now=performance.now(),name=cleanName(d.name)||'მოთამაშე';
+    if(i>0){P[i].in=d.in;P[i].seen=now;P[i].name=name;return}
+    if(pending[d.id]){Object.assign(pending[d.id],{in:d.in,seen:now,name});return}
+    const p={id:d.id,name,in:d.in,seen:now};
+    if(S.ph==='lobby'&&P.length<MAXP){lastF[P.length]=okIn(d.in,0).f;addToLobby(p)}else pending[d.id]=p;
   });
 }
-function dropGuest(){guestPeer=null;gIn={};gone='guest';if(role==='host'){toWait();lastF[0]=fires}}
+function startHost(){role='host';waitMin=false;lastEv=0;S=null;P=[{id:'host',name:myName,in:{},seen:0}];pending={};lastF=[fires,0,0,0];toLobby()}
 async function join(cd){
   for(const k in BST)delete BST[k];
   leave();if(!window.mqtt){panel('offline');return}panel('conn');
@@ -329,7 +361,7 @@ async function join(cd){
   if(!c){panel('fail');return}
   if(curPanel!=='conn'){c.end(true);return}
   cli=c;code=cd;TP='fdsteel/v1/'+code+'/';
-  role='guest';notFound=false;againR=-1;lastEv=0;myPeer=rid();curPanel='';hSeen=0;
+  role='guest';notFound=false;lastEv=0;myPeer=rid();curPanel='';hSeen=0;
   let first=true;
   c.subscribe(TP+'h',()=>sendInput());
   findT=setTimeout(()=>{if(!latest)notFound=true},8000);
@@ -338,9 +370,8 @@ async function join(cd){
     if(!d||typeof d!=='object')return;
     if(d.bye){if(latest)gone='host';return}
     const s=d.s;
-    if(s&&typeof s==='object'&&Array.isArray(s.tk)&&s.tk.length===2){
+    if(s&&typeof s==='object'&&Array.isArray(s.tk)&&Array.isArray(s.pl)&&s.tk.length<=MAXP){
       hSeen=performance.now();gone='';
-      full=!!(s.g&&s.g!==myPeer);
       if(first){first=false;takeEvents(s.ev,true)}else takeEvents(s.ev);
       buf.push({t:performance.now(),s});if(buf.length>10)buf.shift();latest=s;
     }
@@ -362,20 +393,22 @@ function interp(now){
 /* ---------- overlay ---------- */
 const ov=$('ov');let curPanel='';
 const T={
-  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>ორი ტანკი, ერთი არენა. თითო ტანკს 3 სიცოცხლე აქვს. ვინც პირველი 5-ჯერ გაანადგურებს მეტოქეს, ის იგებს.</p><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 5</p></div>`,
-  find:`<div class="card"><h2>შეიყვანე ოთახის კოდი</h2><p>კოდს მეგობარი ნახავს თავის ეკრანზე, როცა „ახალ თამაშს“ დააჭერს.</p><form id="ff" class="stack"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="ოთახის კოდი"><p id="ferr" class="err" hidden>კოდი 4 სიმბოლოსგან შედგება.</p><button class="wide alt">შესვლა</button><button type="button" class="wide ghost" data-a="menu">უკან</button></form></div>`,
+  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>2-4 ტანკი, ერთი არენა, ყველა ყველას წინააღმდეგ. თითოს 3 სიცოცხლე აქვს. ვინც ბოლომდე გადარჩება, ის იგებს.</p><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin-bottom:10px"><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 6</p></div>`,
+  find:`<div class="card"><h2>შეიყვანე ოთახის კოდი</h2><p>კოდს მასპინძელი ნახავს თავის ეკრანზე, როცა „ახალ თამაშს“ დააჭერს.</p><form id="ff" class="stack"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="ოთახის კოდი"><p id="ferr" class="err" hidden>კოდი 4 სიმბოლოსგან შედგება.</p><button class="wide alt">შესვლა</button><button type="button" class="wide ghost" data-a="menu">უკან</button></form></div>`,
   conn:`<div class="card"><h2>ვუკავშირდები…</h2><p>სერვერთან კავშირს რამდენიმე წამი სჭირდება (მაქსიმუმ 10).</p><p id="bst" style="font-size:12px"></p><button class="ghost" data-a="menu">გაუქმება</button></div>`,
   offline:`<div class="card"><h2>კავშირის ბიბლიოთეკა ვერ ჩაიტვირთა</h2><p>შეამოწმე ინტერნეტი და განაახლე გვერდი.</p><button data-a="menu">მენიუ</button></div>`,
   fail:`<div class="card"><h2>სერვერთან დაკავშირება ვერ მოხერხდა</h2><p>შეამოწმე ინტერნეტი და სცადე თავიდან. მანამდე შეგიძლია მარტო ივარჯიშო.</p><p id="bst" style="font-size:12px"></p><div class="row"><button data-a="solo">ვარჯიში</button><button class="ghost" data-a="menu">მენიუ</button></div></div>`,
-  wait:`<div class="card"><p style="margin:0">ოთახის კოდი</p><div class="code" id="cd"></div><p>გაუგზავნე მეგობარს: „შესვლა კოდით“ და ეს კოდი. მანამდე შეგიძლია ივარჯიშო.</p><div class="row"><button data-a="copy" id="cpb">კოპირება</button><button class="alt" data-a="hide">დამალვა</button><button class="ghost" data-a="menu">გაუქმება</button></div></div>`,
+  wait:`<div class="card"><p style="margin:0">ოთახის კოდი</p><div class="code" id="cd"></div><p>გაუგზავნე მეგობრებს (4 მოთამაშემდე). სანამ შემოვლენ, შეგიძლიათ ივარჯიშოთ.</p><p id="pls" class="pls"></p><div class="row"><button id="stb" data-a="start">დაწყება</button><button class="ghost" data-a="copy" id="cpb">კოპირება</button><button class="ghost" data-a="hide">დამალვა</button><button class="ghost" data-a="menu">გასვლა</button></div></div>`,
+  lobby:`<div class="card"><p style="margin:0">ოთახი <b id="cd"></b>. ველოდებით, რომ მასპინძელმა დაიწყოს.</p><p id="pls" class="pls"></p><button class="ghost" data-a="menu">გასვლა</button></div>`,
+  spect:`<div class="card"><p style="margin:0">თამაში უკვე მიმდინარეობს. შემდეგ რაუნდში ჩაერთვები.</p><div class="row" style="margin-top:8px"><button class="ghost" data-a="menu">გასვლა</button></div></div>`,
+  outb:`<div class="card"><p style="margin:0">შენ დამარცხდი. უყურე, ვინ გაიმარჯვებს.</p></div>`,
   solo:`<div class="card mini"><button class="ghost" data-a="menu">ვარჯიში · მენიუ</button></div>`,
-  waitmin:`<div class="card mini"><button class="ghost" data-a="show">კოდი: <span id="cd"></span></button></div>`,
+  waitmin:`<div class="card mini"><div class="row"><button class="ghost" data-a="show">კოდი: <span id="cd"></span></button><button id="stb" data-a="start">დაწყება</button></div></div>`,
   search:`<div class="card"><h2>ვეძებ ოთახს</h2><div class="code" id="cd"></div><p id="sm">ვუკავშირდები მასპინძელს…</p><button class="ghost" data-a="menu">გაუქმება</button></div>`,
-  over:`<div class="card"><h2 id="ot"></h2><div class="code" id="osc"></div><p id="om"></p><div class="row"><button id="agb" data-a="again">კიდევ ერთხელ</button><button class="ghost" data-a="menu">მენიუ</button></div></div>`,
+  over:`<div class="card"><h2 id="ot"></h2><p id="osc" class="pls"></p><p id="om"></p><div class="row"><button id="agb" data-a="again">კიდევ ერთხელ</button><button class="ghost" data-a="menu">მენიუ</button></div></div>`,
   gone:`<div class="card"><h2 id="gt"></h2><p id="gm"></p><button data-a="menu">მენიუ</button></div>`,
-  spect:`<div class="card"><p style="margin:0">ოთახი სავსეა, იქ უკვე ორი მოთამაშეა.</p><div class="row" style="margin-top:8px"><button class="ghost" data-a="menu">მენიუ</button></div></div>`
 };
-const TOP=new Set(['wait','waitmin','solo','spect']);let waitMin=false;
+const TOP=new Set(['wait','waitmin','solo','spect','lobby','outb']);let waitMin=false;
 function panel(n){
   if(n===curPanel)return;curPanel=n;
   ov.className=TOP.has(n)?'top':'';
@@ -383,44 +416,54 @@ function panel(n){
   const cd=$('cd');if(cd)cd.textContent=code;bstShow();
   if(n==='find'){const i=$('codeIn');i.focus();i.addEventListener('input',()=>{i.value=i.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4)});
     $('ff').addEventListener('submit',e=>{e.preventDefault();const c=i.value.toUpperCase();if(!/^[A-Z0-9]{4}$/.test(c)){$('ferr').hidden=false;return}join(c)})}
+  if(n==='menu'){const m=$('nm');if(m){m.value=savedName();m.addEventListener('input',()=>saveName(m.value))}}
 }
 const setTxt=(id,t)=>{const e=$(id);if(e&&e.textContent!==t)e.textContent=t};
 ov.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;unlockAudio();
   const a=b.dataset.a;
+  if(['new','find','solo'].includes(a)){const m=$('nm');if(m)saveName(m.value);myName=savedName()||('მოთამაშე '+(1+Math.random()*98|0));saveName(myName)}
   if(a==='new')host();
   else if(a==='find')panel('find');
-  else if(a==='solo'){leave();role='host';lastEv=0;S=null;toWait();lastF=[fires,0]}
+  else if(a==='solo'){leave();startHost()}
+  else if(a==='start'){if(role==='host'&&S&&S.ph==='lobby'&&P.length>=2)newGame(S.r)}
   else if(a==='hide'){waitMin=true}else if(a==='show'){waitMin=false}
   else if(a==='menu'){leave();panel('menu')}
   else if(a==='copy'){const t=code;try{navigator.clipboard.writeText(t).then(()=>{b.textContent='დაკოპირდა ✓'},()=>{b.textContent=t})}catch(_){b.textContent=t}}
-  else if(a==='again'){if(role==='host')againH=S.r;else if(latest){againR=latest.r;sendInput()}}
+  else if(a==='again'){if(role==='host'&&S&&S.ph==='over')toLobby()}
 });
+function savedName(){try{return cleanName(localStorage.getItem('fd-name')||'')}catch(e){return ''}}
+function saveName(n){try{localStorage.setItem('fd-name',cleanName(n))}catch(e){}}
 panel('menu');
 
 function ui(v){
-  if(!role){if(['wait','search','over','gone','spect'].includes(curPanel))panel('menu');return}
-  if(role==='host'){
-    if(S.ph==='wait'){panel(!cli?'solo':waitMin?'waitmin':'wait');return}
-    if(S.ph==='over'){panel('over');overTxt(S.win===0,S.sc[0],S.sc[1],againH===S.r);return}
-    panel('');return;
+  if(!role){if(['wait','waitmin','lobby','search','over','gone','spect','outb','solo'].includes(curPanel))panel('menu');return}
+  if(role==='guest'&&gone==='host'){panel('gone');setTxt('gt','მასპინძელი გავიდა');setTxt('gm','თამაში დასრულდა. დაბრუნდი მენიუში და დაიწყე ახალი.');return}
+  if(!v){panel('search');setTxt('sm',notFound?'ოთახი ვერ მოიძებნა ან კავშირი ვერ დამყარდა. შეამოწმე კოდი და სცადე თავიდან.':'ვუკავშირდები მასპინძელს…');return}
+  const me=mySlot(v),host=role==='host';
+  if(v.ph==='lobby'){
+    if(host)panel(!cli?'solo':waitMin?'waitmin':'wait');
+    else panel(me<0?'search':'lobby');
+    if(!host&&me<0)setTxt('sm','ოთახი სავსეა (4 მოთამაშე). დაელოდე, სანამ ადგილი გათავისუფლდება.');
+    setTxt('pls',v.pl.map(p=>cleanName(p[1])||'მოთამაშე').join(' · '));
+    const b=$('stb');if(b){const ok=v.pl.length>=2;b.disabled=!ok;const t=ok?'დაწყება ('+v.pl.length+')':'ველოდები მოთამაშეებს';if(b.textContent!==t)b.textContent=t}
+    return;
   }
-  if(gone==='host'){panel('gone');setTxt('gt','მასპინძელი გავიდა');setTxt('gm','თამაში დასრულდა. დაბრუნდი მენიუში და დაიწყე ახალი.');return}
-  if(full){panel('spect');return}
-  if(!v||!v.g||v.ph==='wait'){panel('search');setTxt('sm',notFound&&!latest?'ოთახი ვერ მოიძებნა ან კავშირი ვერ დამყარდა. შეამოწმე კოდი და სცადე თავიდან.':(latest?'მასპინძელი ნაპოვნია, ვიწყებთ…':'ვუკავშირდები მასპინძელს…'));return}
-  if(v.g!==myPeer){panel('spect');return}
-  if(v.ph==='over'){panel('over');overTxt(v.win===1,v.sc[1],v.sc[0],againR===v.r);return}
+  if(v.ph==='over'){
+    panel('over');
+    const w=v.pl[v.win],wn=w?(cleanName(w[1])||'მოთამაშე'):'';
+    setTxt('ot',v.win<0||!w?'ფრე! ყველა განადგურდა':(v.win===me?'შენ გაიმარჯვე!':wn+' გაიმარჯვა!'));
+    setTxt('osc',v.pl.map((p,i)=>[i,p]).sort((a,b)=>(b[0]===v.win)-(a[0]===v.win)||b[1][3]-a[1][3]).map(([i,p])=>(cleanName(p[1])||'მოთამაშე')+': '+(p[3]|0)+' განადგურება').join(' · '));
+    setTxt('om',host?'კიდევ ერთი რაუნდი?':'ველოდებით, რომ მასპინძელმა თავიდან დაიწყოს.');
+    const g=$('agb');if(g)g.hidden=!host;
+    return;
+  }
+  if(me<0){panel('spect');return}
+  if(v.pl[me]&&v.pl[me][4]){panel('outb');return}
   panel('');
 }
-function overTxt(won,a,b,waiting){
-  setTxt('ot',won?'შენ მოიგე!':'ამჯერად წააგე');
-  setTxt('osc',`${a}:${b}`);
-  setTxt('om',waiting?'ველოდები მეტოქეს…':'კიდევ ერთი რაუნდი?');
-  const g=$('agb');if(g)g.disabled=!!waiting;
-}
-
 /* ---------- drawing ---------- */
-const COL={me:['#f2b632','#8a5a12','#ffe08a','#3b2a08'],op:['#3fc1c9','#16656b','#a9f0f2','#0b2e31']};
+const COL=[['#f2b632','#8a5a12','#ffe08a','#3b2a08'],['#3fc1c9','#16656b','#a9f0f2','#0b2e31'],['#ef6fae','#7d2152','#ffc2e0','#3a0c25'],['#9be35a','#3d6b18','#d6ffb0','#1a3309']];
 function drawTank(t,pal,now){
   const [x,y,d,alive,sh,mv]=t;if(!alive)return;
   ctx.save();ctx.translate(Math.round(x)+7,Math.round(y)+7);ctx.rotate(d*Math.PI/2);
@@ -460,9 +503,8 @@ function drawWorld(v,now){
     else if(k===2){ctx.fillStyle='#59616b';ctx.fillRect(x,y,8,8);ctx.fillStyle='#c9d1da';ctx.fillRect(x,y,7,7);ctx.fillStyle='#8d97a3';ctx.fillRect(x+1,y+1,6,6);ctx.fillStyle='#e8eef4';ctx.fillRect(x+2,y+2,2,2)}
     else if(k===3){ctx.fillStyle='#24588f';ctx.fillRect(x,y,8,8);ctx.fillStyle='#6aa6de';const p=(ph+c+r)%4;ctx.fillRect(x+p*2,y+2,3,1);ctx.fillRect(x+((p+2)%4)*2,y+6,3,1)}
   }
-  const myIdx=role==='guest'&&v&&v.g===myPeer?1:0;
-  const tks=v?v.tk:[[SP[0].x,SP[0].y,0,1,0,0],[SP[1].x,SP[1].y,2,1,0,0]];
-  tks.forEach((t,i)=>drawTank(t,i===myIdx?COL.me:COL.op,now));
+  const tks=v?v.tk:SP.map((s,i)=>[s.x,s.y,s.d,1,0,0]);
+  tks.forEach((t,i)=>drawTank(t,COL[i%4],now));
   if(v)for(const b of v.bu||[]){if(b[5]){ctx.fillStyle='#ff9a3a';ctx.fillRect(Math.round(b[1])-2,Math.round(b[2])-2,4,4)}else{ctx.fillStyle='#fff4c8';ctx.fillRect(Math.round(b[1])-1,Math.round(b[2])-1,3,3)}}
   if(v)for(const p of v.pk||[])drawPk(p,now);
   for(let r=0;r<GH;r++)for(let c=0;c<GW;c++){
@@ -487,13 +529,25 @@ function drawWorld(v,now){
   ctx.setTransform(1,0,0,1,0,0);
 }
 function hud(v){
-  let a=0,b=0;
-  if(v){const me=role==='guest'&&v.g===myPeer?1:0;a=+v.sc[me]||0;b=+v.sc[1-me]||0}
-  setTxt('s0',String(a));setTxt('s1',String(b));
-  [0,1].forEach(k=>{const e=$('h'+k);if(!e)return;let t='',pw='';
-    if(v){const me=role==='guest'&&v.g===myPeer?1:0,tk=v.tk[k?1-me:me];if(tk&&tk[3]){t='♥'.repeat(Math.max(0,Math.min(5,+tk[6]||0)));
-      const ps=[];if(tk[7]>0)ps.push('ელვა '+tk[7]);if(tk[8]>0)ps.push('ჭურვი '+tk[8]);if(tk[4]===2)ps.push('ფარი '+tk[9]);pw=ps.join(' · ')}}
-    const key=t+'|'+pw;if(e.dataset.k===key)return;e.dataset.k=key;e.textContent=t;if(pw){const sm=document.createElement('small');sm.textContent=pw;e.appendChild(sm)}});
+  const e=$('pl');
+  const rows=[];
+  if(v&&Array.isArray(v.pl)){const me=mySlot(v);
+    v.pl.forEach((p,i)=>{const tk=v.tk[i]||[];const nm=cleanName(p[1])||'მოთამაშე';
+      const hearts=p[4]?'✕':'♥'.repeat(Math.max(0,Math.min(LIVES,p[2]|0)));
+      let pw='';if(i===me&&tk[3]){const ps=[];if(tk[7]>0)ps.push('ელვა '+tk[7]);if(tk[8]>0)ps.push('ჭურვი '+tk[8]);if(tk[4]===2)ps.push('ფარი '+tk[9]);pw=ps.join(' · ')}
+      rows.push({i,nm,hearts,k:p[3]|0,me:i===me,out:!!p[4],pw});});
+  }
+  const key=JSON.stringify(rows);
+  if(e.dataset.k!==key){e.dataset.k=key;e.textContent='';
+    for(const r of rows){const s=document.createElement('span');s.className='pc'+(r.me?' you':'')+(r.out?' out':'');
+      const c=document.createElement('i');c.style.background=COL[r.i%4][0];s.appendChild(c);
+      const n=document.createElement('span');n.className='nmx';n.textContent=r.nm+(r.me?' (შენ)':'');s.appendChild(n);
+      const h=document.createElement('span');h.className='hp';h.textContent=r.hearts;s.appendChild(h);
+      const k=document.createElement('b');k.textContent=String(r.k);k.title='განადგურება';s.appendChild(k);
+      if(r.pw){const sm=document.createElement('small');sm.textContent=r.pw;s.appendChild(sm)}
+      e.appendChild(s)}
+    if(!rows.length){const t=document.createElement('span');t.id='ttl';t.textContent='ფოლადის დუელი';e.appendChild(t)}
+  }
   let big='';
   if(v&&v.ph==='count')big=String(Math.max(1,Math.ceil(v.cd/60)));
   else if(v&&v.ph==='play'&&v.cd>-45)big='ბრძოლა!';
@@ -511,13 +565,12 @@ function frameLoop(now){
   let v=null;
   if(role==='host'&&S){
     acc+=Math.min(now-last,250);
-    const gi=guestPeer?gIn:{};
-    const inp=[{d:localDir(),f:fires},okIn(gi.in,1)];
-    if(S.ph==='over'&&againH===S.r&&gi.again===S.r)newGame(S.r+1);
+    const inp=P.map((p,i)=>i===0?{d:localDir(),f:fires}:okIn(p.in,i));
     while(acc>=DT){step(inp);acc-=DT}
     v=snap();takeEvents(v.ev);
     if(cli&&now-lastSend>=50){lastSend=now;pub('h',{s:v})}
-    if(guestPeer&&now-gSeen>6000)dropGuest();
+    for(let i=P.length-1;i>0;i--)if(!P[i].left&&now-P[i].seen>6000)removeSlot(i);
+    for(const id in pending)if(now-pending[id].seen>6000)delete pending[id];
   }else if(role==='guest'){
     v=interp(now);
     if(now-lastSendIn>700)sendInput();
