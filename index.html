@@ -6,7 +6,7 @@
 <title>ფოლადის დუელი</title>
 <meta name="description" content="Two-to-four-player online top-down tank duel in a retro 8-bit style, with health bars and pickups for health, armor, rapid fire and heavy shells that appear on the map. One player creates a room and gets a short code, the friend enters the code, and both drive tanks around a brick, steel, water and bush arena shooting each other until one reaches five hits. Works with a touch joystick and fire button on phones and with the keyboard on desktop.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<script src="mqtt.min.js?v=6"></script>
+<script src="mqtt.min.js?v=7"></script>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400;700;900&family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:dark;--bg:#12160e;--panel:#1c2315;--line:#38432a;--ink:#efe6c8;--dim:#a9a58c;--me:#f2b632;--op:#3fc1c9;--hot:#e0502e}
@@ -24,6 +24,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans Geo
 #pl{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;justify-content:center;width:100%}
 .pc{display:flex;align-items:center;gap:6px;font-weight:700;font-size:13px}.pc i{width:12px;height:12px;border-radius:2px}.pc b{font:400 12px "Press Start 2P",monospace;color:var(--me)}
 .pc.you .nmx{text-decoration:underline;text-underline-offset:3px}.pc.out{opacity:.45}.pc small{color:var(--dim);font-size:11px;font-weight:400}
+.maps{display:grid;grid-template-columns:1fr 1fr;gap:6px}.maps button{min-height:52px;padding:4px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2;font-size:14px}.maps small{font-weight:400;font-size:11px;color:var(--dim)}.maps button.on{background:var(--me);color:#1a1405;border-color:#0a0c07}.maps button.on small{color:#3b2a08}
 .pls{color:var(--ink)!important;font-weight:700}
 input.nm{font:700 17px "Noto Sans Georgian",sans-serif;text-transform:none;letter-spacing:0;color:var(--ink)}
 #ttl{font-weight:900;font-size:15px;letter-spacing:.02em;text-align:center}
@@ -82,27 +83,37 @@ input{font:400 22px "Press Start 2P",monospace;text-transform:uppercase;letter-s
  </main>
  <div id="pad"><div id="stick"><div id="knob"></div></div></div>
  <div id="fireBox"><button id="fire" aria-label="სროლა">ცეცხლი</button></div>
- <p id="keys"><span style="opacity:.6">v6 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითოს 3 სიცოცხლე აქვს · ბოლო გადარჩენილი იგებს</p>
+ <p id="keys"><span style="opacity:.6">v7 · </span>მოძრაობა: ისრები ან WASD · სროლა: Space · თითოს 3 სიცოცხლე აქვს · ბოლო გადარჩენილი იგებს</p>
 </div>
 <script>
 {
 const $=i=>document.getElementById(i);
-const W=240,H=208,GW=30,GH=26,TS=14,WIN=5,DT=1000/60;
+let W=240,H=208,GW=30,GH=26,VW=240,VH=208;const TS=14,DT=1000/60,MAXVW=272,MAXVH=224;
 const cv=$('cv'),ctx=cv.getContext('2d');
 ctx.imageSmoothingEnabled=false;
 
 /* ---------- map ---------- */
 const half=["...*#....#.....",".#.*#.s..#.##..",".#...........#.",".#.##.~~~.##.#.","...#.......#...","**...##s##...**","s..#..***..#..s"];
-const ROWS=[...half];for(let r=5;r>=0;r--)ROWS.push([...half[r]].reverse().join(''));
+const ARENA=[...half];for(let r=5;r>=0;r--)ARENA.push([...half[r]].reverse().join(''));
+const MAPS=[{n:"არენა",d:"პატარა, სწრაფი ბრძოლა",rows:ARENA},{n:"ციხესიმაგრე",d:"საშუალო, ფოლადის ბუნკერები",rows:["...#.....s.s.....#...", ".#.#.###.....###.#.#.", ".#.....#..~..#.....#.", "##.ss..#..~..#..ss.##", "....s.....*.....s....", ".##...###***###...##.", ".#..#..s.....s..#..#.", "...##..#.~~~.#..##...", "ss.....#..s..#.....ss", "...##..#.~~~.#..##...", ".#..#..s.....s..#..#.", ".##...###***###...##.", "....s.....*.....s....", "##.ss..#..~..#..ss.##", ".#.....#..~..#.....#.", ".#.#.###.....###.#.#.", "...#.....s.s.....#..."]},{n:"ჭაობი",d:"საშუალო, წყალი და ბუჩქები",rows:["....~~.....**...~~...", ".##.~~.###**.....~~..", ".#..**.....**.##.....", "....**~~~~...........", "~~.......*#*.....~~~~", "~~.##.~~~*#*~~.##..~~", "**..#.~~.....~~.#..**", "**.......s.s.......**", "**..#.~~.....~~.#..**", "~~..##.~~*#*~~~.##.~~", "~~~~.....*#*.......~~", "...........~~~~**....", ".....##.**.....**..#.", "..~~.....**###.~~.##.", "...~~...**.....~~...."]},{n:"ლაბირინთი",d:"დიდი, რთული დერეფნები",rows:[".....#.......s.......#...", ".###.#.#####.s.#####.#.#.", ".#.......#.......#.....#.", ".#.#####.#.#####.#.###.#.", "...#...#...#...#...#.....", "##.#.#.#####.#.#####.#.##", "...#.#.......#.......#...", ".###.#####.s.#.s.#####.#.", ".....*...#.~~~~~.#...*...", "..#.**..s..#.#..s..**.#..", "...*...#.~~~~~.#...*.....", ".#.#####.s.#.s.#####.###.", "...#.......#.......#.#...", "##.#.#####.#.#####.#.#.##", ".....#...#...#...#...#...", ".#.###.#.#####.#.#####.#.", ".#.....#.......#.......#.", ".#.#.#####.s.#####.#.###.", "...#.......s.......#....."]}];
 const KIND={'#':1,'s':2,'~':3,'*':4};
-const base=new Uint8Array(GW*GH),BR0=new Uint8Array(GW*GH);
-ROWS.forEach((row,r)=>[...row].forEach((ch,c)=>{const k=KIND[ch]||0;for(let a=0;a<2;a++)for(let b=0;b<2;b++){const i=(r*2+a)*GW+c*2+b;base[i]=k;if(k===1)BR0[i]=1}}));
-const SP=[{x:65,y:193,d:0},{x:161,y:1,d:2},{x:225,y:193,d:0},{x:1,y:1,d:2}];
+let ROWS,base,BR0,SP,PKC,curMap=-1;
+function loadMap(id){
+  id=MAPS[id]?id:0;if(id===curMap)return;curMap=id;
+  ROWS=MAPS[id].rows;const C=ROWS[0].length,R=ROWS.length;
+  W=C*16;H=R*16;GW=C*2;GH=R*2;VW=Math.min(W,MAXVW);VH=Math.min(H,MAXVH);
+  base=new Uint8Array(GW*GH);BR0=new Uint8Array(GW*GH);
+  ROWS.forEach((row,r)=>[...row].forEach((ch,c)=>{const k=KIND[ch]||0;for(let a=0;a<2;a++)for(let b=0;b<2;b++){const i=(r*2+a)*GW+c*2+b;base[i]=k;if(k===1)BR0[i]=1}}));
+  SP=id===0?[{x:65,y:193,d:0},{x:161,y:1,d:2},{x:225,y:193,d:0},{x:1,y:1,d:2}]:[{x:1,y:H-15,d:0},{x:W-15,y:1,d:2},{x:W-15,y:H-15,d:0},{x:1,y:1,d:2}];
+  PKC=[];ROWS.forEach((row,r)=>[...row].forEach((ch,c)=>{if(ch==='.'&&!SP.some(s=>Math.abs(s.x-1-c*16)<32&&Math.abs(s.y-1-r*16)<32))PKC.push([c*16+1,r*16+1])}));
+  decKey='';decBr=new Uint8Array(BR0);
+  cv.width=VW;cv.height=VH;ctx.imageSmoothingEnabled=false;try{fit()}catch(e){}
+}
 const MAXP=4,LIVES=3;
 const DX=[0,1,0,-1],DY=[-1,0,1,0];
 
 const enc=br=>{let s='';for(let i=0;i<br.length;i+=8){let v=0;for(let k=0;k<8;k++)if(br[i+k])v|=1<<k;s+=String.fromCharCode(v)}return btoa(s)};
-let decKey='',decBr=new Uint8Array(BR0);
+let decKey='',decBr=null;loadMap(0);
 const dec=b=>{if(b===decKey)return decBr;try{const s=atob(b),o=new Uint8Array(GW*GH);for(let i=0;i<o.length;i++)o[i]=(s.charCodeAt(i>>3)>>(i&7))&1;decKey=b;decBr=o}catch(e){}return decBr};
 
 /* ---------- simulation (host only) ---------- */
@@ -110,7 +121,6 @@ let S=null,brStr='',lastF=[0,0,0,0];
 /* P: player slots, slot 0 is the host: {id,name,in,seen,left} */
 let P=[],pending={};
 const mkTank=i=>({x:SP[i].x,y:SP[i].y,d:SP[i].d,alive:1,rs:0,sh:120,cool:0,mv:0,hp:3,rp:0,hv:0,lives:LIVES,k:0,out:0});
-const PKC=[];ROWS.forEach((row,r)=>[...row].forEach((ch,c)=>{if(ch==='.'&&!SP.some(s=>Math.abs(s.x-1-c*16)<32&&Math.abs(s.y-1-r*16)<32))PKC.push([c*16+1,r*16+1])}));
 const PKT='harp';
 function newGame(r,ph){
   const evId=S?S.evId:0,ev=S?S.ev:[];
@@ -226,7 +236,7 @@ function step(inp){
   if(dead.size)S.bu=S.bu.filter(b=>!dead.has(b));
 }
 const r1=v=>Math.round(v*10)/10;
-const snap=()=>({ph:S.ph,cd:S.cd,r:S.r,win:S.win,br:brStr,ev:S.ev.slice(),
+const snap=()=>({m:curMap,ph:S.ph,cd:S.cd,r:S.r,win:S.win,br:brStr,ev:S.ev.slice(),
   pl:P.map((p,i)=>{const t=S.tk[i]||{};return[p.id,p.name,t.lives|0,t.k|0,t.out|0,p.left?1:0]}),
   tk:S.tk.map(t=>[r1(t.x),r1(t.y),t.d,t.alive,t.sh>0?(t.sh>60?2:1):0,t.mv,t.hp,Math.ceil(t.rp/60),Math.ceil(t.hv/60),Math.ceil(t.sh/60)]),bu:S.bu.map(b=>[b.id,r1(b.x),r1(b.y),b.d,b.o,b.h]),pk:S.pk.map(p=>[p.id,p.t,p.x,p.y,p.life<180?1:0])});
 
@@ -393,13 +403,13 @@ function interp(now){
 /* ---------- overlay ---------- */
 const ov=$('ov');let curPanel='';
 const T={
-  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>2-4 ტანკი, ერთი არენა, ყველა ყველას წინააღმდეგ. თითოს 3 სიცოცხლე აქვს. ვინც ბოლომდე გადარჩება, ის იგებს.</p><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin-bottom:10px"><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 6</p></div>`,
+  menu:`<div class="card"><h1>ფოლადის დუელი</h1><p>2-4 ტანკი, 4 რუკა, ყველა ყველას წინააღმდეგ. თითოს 3 სიცოცხლე აქვს. ვინც ბოლომდე გადარჩება, ის იგებს.</p><input id="nm" class="nm" maxlength="12" autocomplete="nickname" placeholder="შენი სახელი" aria-label="შენი სახელი" style="margin-bottom:10px"><p style="font-size:13px">რუკაზე დროდადრო ჩნდება ბონუსები: <b style="color:#ff6a4a">+</b> სიცოცხლე, <b style="color:#5fa8ff">ფარი</b> ბრონი, <b style="color:#f2d23c">ელვა</b> სწრაფი სროლა, <b style="color:#c9d1da">ჭურვი</b> ორმაგი დაზიანება.</p><div class="stack"><button class="wide" data-a="new">ახალი თამაში</button><button class="wide alt" data-a="find">შესვლა კოდით</button><button class="wide ghost" data-a="solo">ვარჯიში მარტო</button></div><p style="margin:10px 0 0;font-size:12px;opacity:.6">ვერსია 7</p></div>`,
   find:`<div class="card"><h2>შეიყვანე ოთახის კოდი</h2><p>კოდს მასპინძელი ნახავს თავის ეკრანზე, როცა „ახალ თამაშს“ დააჭერს.</p><form id="ff" class="stack"><input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD" aria-label="ოთახის კოდი"><p id="ferr" class="err" hidden>კოდი 4 სიმბოლოსგან შედგება.</p><button class="wide alt">შესვლა</button><button type="button" class="wide ghost" data-a="menu">უკან</button></form></div>`,
   conn:`<div class="card"><h2>ვუკავშირდები…</h2><p>სერვერთან კავშირს რამდენიმე წამი სჭირდება (მაქსიმუმ 10).</p><p id="bst" style="font-size:12px"></p><button class="ghost" data-a="menu">გაუქმება</button></div>`,
   offline:`<div class="card"><h2>კავშირის ბიბლიოთეკა ვერ ჩაიტვირთა</h2><p>შეამოწმე ინტერნეტი და განაახლე გვერდი.</p><button data-a="menu">მენიუ</button></div>`,
   fail:`<div class="card"><h2>სერვერთან დაკავშირება ვერ მოხერხდა</h2><p>შეამოწმე ინტერნეტი და სცადე თავიდან. მანამდე შეგიძლია მარტო ივარჯიშო.</p><p id="bst" style="font-size:12px"></p><div class="row"><button data-a="solo">ვარჯიში</button><button class="ghost" data-a="menu">მენიუ</button></div></div>`,
-  wait:`<div class="card"><p style="margin:0">ოთახის კოდი</p><div class="code" id="cd"></div><p>გაუგზავნე მეგობრებს (4 მოთამაშემდე). სანამ შემოვლენ, შეგიძლიათ ივარჯიშოთ.</p><p id="pls" class="pls"></p><div class="row"><button id="stb" data-a="start">დაწყება</button><button class="ghost" data-a="copy" id="cpb">კოპირება</button><button class="ghost" data-a="hide">დამალვა</button><button class="ghost" data-a="menu">გასვლა</button></div></div>`,
-  lobby:`<div class="card"><p style="margin:0">ოთახი <b id="cd"></b>. ველოდებით, რომ მასპინძელმა დაიწყოს.</p><p id="pls" class="pls"></p><button class="ghost" data-a="menu">გასვლა</button></div>`,
+  wait:`<div class="card"><p style="margin:0">ოთახის კოდი</p><div class="code" id="cd"></div><p>გაუგზავნე მეგობრებს (4 მოთამაშემდე). სანამ შემოვლენ, შეგიძლიათ ივარჯიშოთ.</p><p id="pls" class="pls"></p><p style="margin:4px 0 6px">რუკა:</p><div class="maps" id="mps"></div><div class="row" style="margin-top:10px"><button id="stb" data-a="start">დაწყება</button><button class="ghost" data-a="copy" id="cpb">კოპირება</button><button class="ghost" data-a="hide">დამალვა</button><button class="ghost" data-a="menu">გასვლა</button></div></div>`,
+  lobby:`<div class="card"><p style="margin:0">ოთახი <b id="cd"></b>. ველოდებით, რომ მასპინძელმა დაიწყოს.</p><p id="pls" class="pls"></p><p id="mpn" style="margin:0 0 8px"></p><button class="ghost" data-a="menu">გასვლა</button></div>`,
   spect:`<div class="card"><p style="margin:0">თამაში უკვე მიმდინარეობს. შემდეგ რაუნდში ჩაერთვები.</p><div class="row" style="margin-top:8px"><button class="ghost" data-a="menu">გასვლა</button></div></div>`,
   outb:`<div class="card"><p style="margin:0">შენ დამარცხდი. უყურე, ვინ გაიმარჯვებს.</p></div>`,
   solo:`<div class="card mini"><button class="ghost" data-a="menu">ვარჯიში · მენიუ</button></div>`,
@@ -414,6 +424,7 @@ function panel(n){
   ov.className=TOP.has(n)?'top':'';
   ov.innerHTML=n?T[n]:'';
   const cd=$('cd');if(cd)cd.textContent=code;bstShow();
+  const mp=$('mps');if(mp)mp.innerHTML=MAPS.map((m,i)=>`<button class="ghost" data-a="map" data-m="${i}"><b>${m.n}</b><small>${m.d}</small></button>`).join('');
   if(n==='find'){const i=$('codeIn');i.focus();i.addEventListener('input',()=>{i.value=i.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4)});
     $('ff').addEventListener('submit',e=>{e.preventDefault();const c=i.value.toUpperCase();if(!/^[A-Z0-9]{4}$/.test(c)){$('ferr').hidden=false;return}join(c)})}
   if(n==='menu'){const m=$('nm');if(m){m.value=savedName();m.addEventListener('input',()=>saveName(m.value))}}
@@ -426,6 +437,7 @@ ov.addEventListener('click',e=>{
   if(a==='new')host();
   else if(a==='find')panel('find');
   else if(a==='solo'){leave();startHost()}
+  else if(a==='map'){const m=+b.dataset.m;if(role==='host'&&S&&S.ph==='lobby'&&MAPS[m]){loadMap(m);newGame(S.r,'lobby')}}
   else if(a==='start'){if(role==='host'&&S&&S.ph==='lobby'&&P.length>=2)newGame(S.r)}
   else if(a==='hide'){waitMin=true}else if(a==='show'){waitMin=false}
   else if(a==='menu'){leave();panel('menu')}
@@ -446,6 +458,8 @@ function ui(v){
     else panel(me<0?'search':'lobby');
     if(!host&&me<0)setTxt('sm','ოთახი სავსეა (4 მოთამაშე). დაელოდე, სანამ ადგილი გათავისუფლდება.');
     setTxt('pls',v.pl.map(p=>cleanName(p[1])||'მოთამაშე').join(' · '));
+    document.querySelectorAll('#mps button').forEach(b=>b.classList.toggle('on',+b.dataset.m===curMap));
+    setTxt('mpn','რუკა: '+(MAPS[curMap]?MAPS[curMap].n:''));
     const b=$('stb');if(b){const ok=v.pl.length>=2;b.disabled=!ok;const t=ok?'დაწყება ('+v.pl.length+')':'ველოდები მოთამაშეებს';if(b.textContent!==t)b.textContent=t}
     return;
   }
@@ -491,11 +505,23 @@ function drawPk(p,now){
   else if(t==='r'){R(7,2,3,2);R(6,4,3,2);R(4,6,6,2);R(5,8,3,2);R(4,10,3,2)}
   else{R(5,4,4,7);R(6,2,2,2);ctx.fillStyle='#b5532f';R(5,11,4,1)}
 }
+const CAM={x:0,y:0,init:false};
+function camera(v,FL){
+  if(VW>=W&&VH>=H){CAM.x=0;CAM.y=0;return}
+  let tx=W/2,ty=H/2;
+  if(v&&Array.isArray(v.tk)){const me=mySlot(v);let t=v.tk[me];if(!t||!t[3])t=v.tk.find(q=>q&&q[3]);if(t){tx=t[0]+7;ty=t[1]+7}}
+  else if(SP){tx=SP[0].x+7;ty=SP[0].y+7}
+  if(FL){tx=W-tx;ty=H-ty}
+  const gx=Math.max(0,Math.min(W-VW,tx-VW/2)),gy=Math.max(0,Math.min(H-VH,ty-VH/2));
+  if(!CAM.init||Math.abs(gx-CAM.x)>VW){CAM.x=gx;CAM.y=gy;CAM.init=true}else{CAM.x+=(gx-CAM.x)*.15;CAM.y+=(gy-CAM.y)*.15}
+  CAM.x=Math.round(CAM.x);CAM.y=Math.round(CAM.y);
+}
 function drawWorld(v,now){
   ctx.setTransform(1,0,0,1,0,0);
-  ctx.fillStyle='#20261a';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#20261a';ctx.fillRect(0,0,VW,VH);
+  const FL=flip();camera(v,FL);const cx=CAM.x,cy=CAM.y;
+  if(FL)ctx.setTransform(-1,0,0,-1,W-cx,H-cy);else ctx.setTransform(1,0,0,1,-cx,-cy);
   ctx.fillStyle='#262d1f';for(let y=0;y<H;y+=16)for(let x=0;x<W;x+=16)ctx.fillRect(x+7,y+7,2,2);
-  if(flip())ctx.setTransform(-1,0,0,-1,W,H);
   const br=v?dec(v.br):BR0,ph=(now/380|0);
   for(let r=0;r<GH;r++)for(let c=0;c<GW;c++){
     const i=r*GW+c,k=base[i],x=c*8,y=r*8;
@@ -511,8 +537,8 @@ function drawWorld(v,now){
     if(base[r*GW+c]!==4)continue;const x=c*8,y=r*8;
     ctx.fillStyle='#2b6326';ctx.fillRect(x,y,8,8);ctx.fillStyle='#4f9a3a';ctx.fillRect(x+1,y,3,3);ctx.fillRect(x+4,y+4,3,3);ctx.fillRect(x,y+5,2,2);ctx.fillStyle='#7cc458';ctx.fillRect(x+2,y+1,1,1);ctx.fillRect(x+5,y+5,1,1);ctx.fillStyle='#17401a';ctx.fillRect(x+5,y+1,2,2)
   }
-  if(v)tks.forEach((t,i)=>{if(!t[3])return;const fl=flip(),x=fl?W-14-Math.round(t[0]):Math.round(t[0]),y=fl?H-14-Math.round(t[1]):Math.round(t[1]);
-    ctx.save();if(fl)ctx.setTransform(1,0,0,1,0,0);const hp=+t[6]||0,by=y<4?y+15:y-3;
+  if(v)tks.forEach((t,i)=>{if(!t[3])return;const fl=FL,x=(fl?W-14-Math.round(t[0]):Math.round(t[0]))-cx,y=(fl?H-14-Math.round(t[1]):Math.round(t[1]))-cy;
+    ctx.save();ctx.setTransform(1,0,0,1,0,0);const hp=+t[6]||0,by=y<4?y+15:y-3;
     for(let k=0;k<Math.max(3,hp);k++){ctx.fillStyle='#0a0c07';ctx.fillRect(x+k*5-1,by-1,5,3);ctx.fillStyle=k<hp?(hp<=1?'#ff6a4a':'#7cd65a'):'#3a2a22';ctx.fillRect(x+k*5,by,3,1)}
     ctx.restore()});
   fx=fx.filter(f=>{
@@ -556,7 +582,7 @@ function hud(v){
 
 /* ---------- fit ---------- */
 const arena=$('arena'),frame=$('frame');
-function fit(){const r=arena.getBoundingClientRect(),s=Math.max(1,Math.min((r.width-12)/W,(r.height-12)/H));cv.style.width=Math.floor(W*s)+'px';cv.style.height=Math.floor(H*s)+'px'}
+function fit(){const r=arena.getBoundingClientRect(),s=Math.max(1,Math.min((r.width-12)/VW,(r.height-12)/VH));cv.style.width=Math.floor(VW*s)+'px';cv.style.height=Math.floor(VH*s)+'px'}
 const ro=new ResizeObserver(fit);ro.observe(arena);
 
 /* ---------- loop ---------- */
@@ -572,7 +598,7 @@ function frameLoop(now){
     for(let i=P.length-1;i>0;i--)if(!P[i].left&&now-P[i].seen>6000)removeSlot(i);
     for(const id in pending)if(now-pending[id].seen>6000)delete pending[id];
   }else if(role==='guest'){
-    v=interp(now);
+    v=interp(now);if(v&&Number.isInteger(v.m)&&v.m!==curMap&&MAPS[v.m]){loadMap(v.m);buf=buf.filter(q=>q.s.m===v.m)}
     if(now-lastSendIn>700)sendInput();
     if(latest&&hSeen&&now-hSeen>6000&&!gone)gone='host';
   }
